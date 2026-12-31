@@ -1,0 +1,2504 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>苏州地铁 · 行程卡生成器</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap">
+<style>
+:root{
+  --accent:#64B735;--accent-ink:#FFFFFF;
+  --bg:#0B0D12;
+  --panel:rgba(255,255,255,.045);
+  --line:rgba(255,255,255,.09);
+  --text:#EDEFF4;
+  --sub:rgba(237,239,244,.55);
+  --faint:rgba(237,239,244,.34);
+  --font:"Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:
+    radial-gradient(900px 500px at 85% -10%, rgba(100,183,53,.10), transparent 60%),
+    radial-gradient(700px 500px at 0% 100%, rgba(90,120,255,.08), transparent 60%),
+    var(--bg);
+  color:var(--text);
+  font-family:var(--font);
+  min-height:100vh;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1180px;margin:0 auto;padding:22px 18px 60px}
+
+/* ---------- 顶部 ---------- */
+.top{display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.titles h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.5px}
+.titles p{margin:2px 0 0;font-size:12px;color:var(--faint);letter-spacing:.6px}
+.top .spacer{flex:1}
+.ghost{
+  border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--sub);
+  padding:9px 14px;border-radius:11px;font-size:13px;font-family:inherit;cursor:pointer;transition:.18s;
+}
+.ghost:hover{color:var(--text);border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.07)}
+
+/* ---------- 布局 ---------- */
+.grid{display:grid;grid-template-columns:392px minmax(0,1fr);gap:22px;align-items:start}
+.panel{order:1;display:flex;flex-direction:column;gap:14px}
+.stage{order:2;position:sticky;top:22px}
+
+/* ---------- 配置面板 ---------- */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 16px 18px;backdrop-filter:blur(12px)}
+.card h2{margin:0 0 14px;font-size:12px;font-weight:700;letter-spacing:2px;color:var(--faint);text-transform:uppercase}
+.field{margin-bottom:13px}
+.field:last-child{margin-bottom:0}
+.field label{display:block;font-size:12px;color:var(--sub);margin-bottom:7px;letter-spacing:.4px}
+.sel{position:relative}
+.sel::after{content:"";position:absolute;right:14px;top:50%;width:7px;height:7px;border-right:1.6px solid var(--faint);border-bottom:1.6px solid var(--faint);transform:translateY(-70%) rotate(45deg);pointer-events:none}
+select,input[type=text],input[type=password]{
+  width:100%;appearance:none;-webkit-appearance:none;
+  background:rgba(0,0,0,.28);border:1px solid var(--line);color:var(--text);
+  padding:12px 34px 12px 13px;border-radius:12px;font-size:14.5px;font-family:inherit;
+  outline:none;transition:.16s;line-height:1.2;
+}
+input[type=text],input[type=password]{padding-right:13px}
+select:focus,input[type=text]:focus,input[type=password]:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent)}
+select option{background:#15181F;color:#EDEFF4}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
+.chip{
+  border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--sub);
+  padding:8px 11px;border-radius:999px;font-size:13px;font-family:inherit;cursor:pointer;
+  display:inline-flex;align-items:center;gap:7px;transition:.16s;
+}
+.chip:hover{border-color:rgba(255,255,255,.22);color:var(--text)}
+.chip.on{background:color-mix(in srgb, var(--accent) 20%, transparent);border-color:color-mix(in srgb, var(--accent) 60%, transparent);color:#fff}
+.chip .lb{display:inline-flex;gap:3px}
+.chip .lb i{font-style:normal;font-size:10px;line-height:1;padding:3px 4px;border-radius:4px;font-weight:700;color:#0B0D12}
+.hint{font-size:11.5px;color:var(--faint);line-height:1.7;margin-top:9px}
+
+/* ---------- Quote/0 推送（Dot API） ---------- */
+.devrow{display:flex;gap:8px;align-items:stretch}
+.devrow input{flex:1;min-width:0}
+.devrow .ghost{flex:0 0 auto;white-space:nowrap;padding:9px 12px}
+.devrow .ghost:disabled{opacity:.5;cursor:default}
+.dotstatus{font-size:11.5px;color:var(--faint);line-height:1.7;margin-top:10px;word-break:break-word}
+.dotstatus.ok{color:var(--accent)}
+.dotstatus.err{color:#ff8f8f}
+
+/* ---------- 换乘段 ---------- */
+.xfrow{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;background:rgba(0,0,0,.18)}
+.xfrow .xfhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.xfrow .xfhead span{font-size:12.5px;color:var(--sub);display:inline-flex;align-items:center;gap:6px}
+.xfrow .xfhead b{font-style:normal;font-size:10.5px;line-height:1;padding:3px 6px;border-radius:5px;font-weight:700}
+.xfrow .xdel{border:0;background:transparent;color:var(--faint);font-family:inherit;font-size:12px;cursor:pointer;padding:2px 4px}
+.xfrow .xdel:hover{color:#ff7a7a}
+.xfrow .duo{gap:8px}
+.xfrow select{padding:9px 28px 9px 10px;font-size:13px;border-radius:10px}
+#btnAddXf,#btnAddPre{
+  width:100%;border:1px dashed var(--line);background:transparent;color:var(--sub);
+  font-family:inherit;font-size:13px;padding:10px;border-radius:12px;cursor:pointer;transition:.16s;
+}
+#btnAddXf:hover,#btnAddPre:hover{border-color:var(--accent);color:var(--text)}
+/* 预览卡下方的「上一站 · 当前站 · 下一站」步进条：两端按钮贴边定宽，站名变化不会推动按钮 */
+.stepbar{display:flex;align-items:center;gap:8px;margin:12px auto 0;width:100%;max-width:460px}
+#btnPrev,#btnNext{
+  flex:0 0 auto;width:92px;height:40px;
+  border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--sub);
+  font-family:inherit;font-size:13px;border-radius:999px;cursor:pointer;
+  white-space:nowrap;transition:.16s;
+}
+#btnPrev:hover,#btnNext:hover{border-color:var(--accent);color:var(--text)}
+#btnPrev:active,#btnNext:active{transform:translateY(1px)}
+#btnPrev:disabled,#btnNext:disabled{opacity:.32;cursor:not-allowed;transform:none}
+.stepname{
+  flex:1 1 auto;min-width:0;text-align:center;
+  font-size:13.5px;font-weight:600;color:var(--text);letter-spacing:.3px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+
+.seg{display:flex;gap:6px;background:rgba(0,0,0,.25);padding:4px;border-radius:12px;border:1px solid var(--line)}
+.seg button{
+  flex:1;border:0;background:transparent;color:var(--sub);font-family:inherit;font-size:13px;
+  padding:9px 6px;border-radius:9px;cursor:pointer;transition:.16s;
+}
+.seg button.on{background:rgba(255,255,255,.10);color:var(--text);box-shadow:0 1px 6px rgba(0,0,0,.35)}
+.seg button:disabled{opacity:.32;cursor:not-allowed}
+
+/* ---------- 预览 ---------- */
+.frame{width:fit-content;max-width:100%;margin:0 auto}
+.frame img{
+  display:block;width:auto;height:auto;cursor:zoom-in;
+  max-width:100%;max-height:calc(100vh - 210px);
+  border-radius:18px;box-shadow:0 28px 70px rgba(0,0,0,.62);
+}
+.actions{display:flex;gap:10px;margin:14px auto 0;width:100%;max-width:460px}
+.btn{
+  flex:1;border:0;border-radius:14px;padding:14px 16px;font-family:inherit;font-size:14.5px;font-weight:700;
+  cursor:pointer;transition:.18s;letter-spacing:.3px;
+}
+.btn.primary{background:var(--accent);color:var(--accent-ink);box-shadow:0 10px 26px color-mix(in srgb,var(--accent) 35%,transparent)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.secondary{background:rgba(255,255,255,.06);color:var(--text);border:1px solid var(--line)}
+.btn.secondary:hover{background:rgba(255,255,255,.11)}
+#btnPushDot{white-space:nowrap}
+.tip{margin-top:10px;font-size:11.5px;color:var(--faint);text-align:center}
+
+/* ---------- toast ---------- */
+#toast{
+  position:fixed;left:50%;bottom:32px;transform:translate(-50%,20px);
+  background:rgba(24,27,34,.96);border:1px solid var(--line);color:var(--text);
+  padding:11px 18px;border-radius:12px;font-size:13px;opacity:0;pointer-events:none;
+  transition:.25s;z-index:99;box-shadow:0 12px 30px rgba(0,0,0,.45);
+}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- 大图查看 ---------- */
+#viewer{position:fixed;inset:0;z-index:80;background:rgba(6,7,10,.95);display:none;align-items:center;justify-content:center;padding:18px 18px 46px;backdrop-filter:blur(8px)}
+#viewer.on{display:flex}
+#viewer img{max-width:100%;max-height:100%;border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.7)}
+#viewer .vclose{position:absolute;top:14px;right:16px;width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;font-size:17px;line-height:1;cursor:pointer;font-family:inherit}
+#viewer .vtip{position:absolute;bottom:16px;left:0;right:0;text-align:center;font-size:12px;color:rgba(255,255,255,.45);letter-spacing:.5px}
+
+@media (max-width:900px){
+  .wrap{padding:14px 12px 40px}
+  .grid{grid-template-columns:1fr;gap:14px}
+  .stage{order:1;position:sticky;top:0;z-index:20;padding:8px 0 10px;background:linear-gradient(180deg,var(--bg) 70%,rgba(11,13,18,.86) 100%);margin:0 -12px;padding-left:12px;padding-right:12px}
+  .panel{order:2}
+  .frame img{max-height:44vh;border-radius:14px;box-shadow:0 12px 34px rgba(0,0,0,.5)}
+  .stepbar{margin-top:8px;max-width:none;gap:6px}
+  #btnPrev,#btnNext{width:84px;height:34px;font-size:12.5px}
+  .stepname{font-size:12.5px}
+  #btnNext{width:96px;height:34px;font-size:12.5px}
+  .actions{margin-top:10px;gap:8px;max-width:none}
+  .btn{padding:12px 10px;font-size:13.5px;border-radius:12px}
+  #btnPushDot{padding-left:4px;padding-right:4px;font-size:12.5px;letter-spacing:0}
+  .tip{display:none}
+  .titles h1{font-size:15px}
+  .top{margin-bottom:12px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="titles">
+      <h1>苏州地铁 · 行程卡</h1>
+      <p>当前位置 · 前方重点站 · 距离目的地</p>
+    </div>
+    <div class="spacer"></div>
+    <button class="ghost" id="btnRandom">换个示例</button>
+  </div>
+
+  <div class="grid">
+    <!-- ===== 预览 ===== -->
+    <section class="stage">
+      <div class="frame"><img id="preview" alt="行程卡预览"></div>
+      <div class="stepbar">
+        <button id="btnPrev" title="往回退一站">‹ 上一站</button>
+        <span class="stepname" id="stepName"></span>
+        <button id="btnNext" title="往目的地方向走一站">下一站 ›</button>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="btnDownload">下载图片</button>
+        <button class="btn secondary" id="btnCopy">复制图片</button>
+        <button class="btn secondary" id="btnPushDot">推送到 Quote/0</button>
+      </div>
+      <div class="tip">手机上可长按图片直接保存 · 建议尺寸 1080×1440</div>
+    </section>
+
+    <!-- ===== 配置 ===== -->
+    <section class="panel">
+      <div class="card">
+        <h2>行程</h2>
+
+        <div class="field">
+          <label>地铁线路</label>
+          <div class="sel"><select id="selLine"></select></div>
+        </div>
+
+        <div class="field" id="fieldDir">
+          <label>行驶方向</label>
+          <div class="sel"><select id="selDir"></select></div>
+        </div>
+
+        <div class="field">
+          <label>上车起点站</label>
+          <div class="sel"><select id="selStart"></select></div>
+        </div>
+
+        <div class="field">
+          <label>上车前（可选）</label>
+          <div id="preList"></div>
+          <button id="btnAddPre">+ 加一段上车前的换乘</button>
+          <div class="hint" id="preHint">如果是从别的线路换到这条线，在这里补上；最后一段终点会自动接「上车起点站」。</div>
+        </div>
+
+        <div class="field">
+          <label>我目前所在站</label>
+          <div class="sel"><select id="selCur"></select></div>
+        </div>
+
+        <div class="field">
+          <label id="labDest">目的地</label>
+          <div class="sel"><select id="selDest"></select></div>
+        </div>
+
+        <div class="field">
+          <label>换乘（可选）</label>
+          <div id="xfList"></div>
+          <button id="btnAddXf">+ 加一段换乘</button>
+          <div class="hint" id="xfHint">在换乘站接另一条线，可加多段；距离与各段用时累加，每次换乘另加 5 分钟。</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>前方重点车站</h2>
+        <div class="chips" id="chips"></div>
+        <div class="hint">已自动标出前方的换乘枢纽，点一下可取消或补选。卡片上会突出显示这些站。</div>
+      </div>
+
+      <div class="card">
+        <h2>样式</h2>
+        <div class="field">
+          <label>配色</label>
+          <div class="seg" id="segTheme">
+            <button data-v="dark" class="on">深色</button>
+            <button data-v="light">浅色</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>尺寸</label>
+          <div class="seg" id="segRatio">
+            <button data-v="34" class="on">竖版 3:4</button>
+            <button data-v="916">全屏 9:16</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>想说一句话（可留空）</label>
+          <input type="text" id="inpNote" maxlength="18" placeholder="例：马上到啦，别催">
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Quote/0</h2>
+        <div class="field">
+          <label for="inpDotKey">Dot API Key</label>
+          <input type="password" id="inpDotKey" autocomplete="off" placeholder="dot_app_…">
+          <div class="hint">在 Dot 开放平台创建的 API Key（dot_app_…），只保存在本机浏览器；推送时完整行程卡图片会上传到 Dot 云存储。</div>
+        </div>
+        <div class="field">
+          <label for="inpDotDevice">Quote/0 设备</label>
+          <div class="devrow">
+            <input type="text" id="inpDotDevice" list="dotDeviceList" placeholder="点“读取设备”，或直接填入设备 ID">
+            <button type="button" class="ghost" id="btnLoadDevices">读取设备</button>
+          </div>
+          <datalist id="dotDeviceList"></datalist>
+        </div>
+        <div class="field">
+          <label>推送目标列表</label>
+          <div class="seg" id="segDotTask">
+            <button type="button" data-v="loop" class="on">循环内容</button>
+            <button type="button" data-v="fixed">固定内容</button>
+          </div>
+          <div class="hint">设备中需要已有 Canvas API 内容项；默认更新所选列表里的第一项。固定内容会在下一次定时时间显示。</div>
+        </div>
+        <div class="dotstatus" id="dotStatus">填入 API Key 并读取设备后，点击「推送到 Quote/0」：设备显示当前站、下一站和距目的地；手机碰一下设备可查看完整大图。</div>
+      </div>
+
+    </section>
+  </div>
+</div>
+<div id="viewer">
+  <button class="vclose" id="vclose">✕</button>
+  <img id="vimg" alt="行程卡大图" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
+  <div class="vtip">长按图片可保存到相册 · 点击空白处关闭</div>
+</div>
+<div id="toast"></div>
+
+<script>
+/* =========================================================
+   1. 线网数据
+   ========================================================= */
+const LINES = [
+  { id:'1', color:'#64B735', len:25.739,
+    st:['木渎','金枫路','汾湖路','玉山路','狮子山','塔园路','滨河路','西环路','桐泾北路','广济南路','养育巷','乐桥','临顿路','相门','东环路','中央公园','星海广场','东方之门','文化博览中心','时代广场','星湖街','南施街','星塘街','钟南街'],
+    xy:['120.518128,31.274974','120.529572,31.276492','120.541830,31.278047','120.549468,31.283409','120.548762,31.293819','120.556692,31.299963','120.566119,31.300779','120.577161,31.301539','120.591203,31.302984','120.601066,31.304529','120.614052,31.305140','120.622529,31.305505','120.630277,31.309532','120.638847,31.309803','120.649874,31.312254','120.661112,31.312819','120.670812,31.315499','120.678894,31.316815','120.704346,31.323217','120.713181,31.322437','120.720431,31.323183','120.733132,31.324493','120.744297,31.325644','120.756226,31.326506'] },
+  { id:'2', color:'#E8374A', len:40.4,
+    st:['骑河','富翔路','高铁苏州北站','大湾','富元路','蠡口','徐图港','阳澄湖中路','陆慕','平泷路东','平河路','苏州火车站','山塘街','石路','广济南路','三香广场','劳动路','胥江路','桐泾公园','友联','盘蠡路','新家桥','石湖东路','宝带桥南','尹中路','郭巷','郭苑路','尹山湖','独墅湖南','独墅湖邻里中心','月亮湾','松涛街','金谷路','金尚路','桑田岛'],
+    xy:['120.655018,31.437447','120.651223,31.430051','120.645008,31.421767','120.633174,31.416501','120.624914,31.403520','120.623705,31.388126','120.625667,31.375625','120.626930,31.366755','120.623449,31.353291','120.613004,31.344237','120.614445,31.336854','120.610463,31.330882','120.601930,31.319722','120.600138,31.311222','120.601066,31.304529','120.598143,31.297912','120.597195,31.291601','120.598602,31.285240','120.599827,31.278907','120.608623,31.271473','120.614546,31.266658','120.614869,31.256147','120.629556,31.252785','120.648844,31.249798','120.664068,31.249772','120.673794,31.248922','120.684481,31.248353','120.697374,31.248099','120.704464,31.248059','120.722818,31.253313','120.726957,31.260112','120.739939,31.263829','120.756966,31.269516','120.770544,31.270834','120.781237,31.272372'] },
+  { id:'3', color:'#F18D00', len:45.2,
+    st:['苏州新区火车站','惠昌路','文昌路','长亭','铜墩','马运路','西津桥','何山','狮子山','狮山路','沙金桥','索山桥西','横山','横塘','石湖北','新郭','盘蠡路','宝带路','迎春路','北港路','通园路南','墅浦路北','东振路','金厍桥','李公堤西','东方之门','烟雨桥','倪浜','唐庄','跨塘','苏州园区火车站','方湾街','丰和路','双马街','葑亭大道','戈巷街','唯亭'],
+    xy:['120.525106,31.372573','120.529029,31.360981','120.524564,31.355443','120.529723,31.341712','120.531527,31.327141','120.539455,31.317646','120.546170,31.313193','120.546704,31.306200','120.548762,31.293819','120.559261,31.293387','120.569403,31.290346','120.572542,31.283130','120.575284,31.277050','120.577195,31.266385','120.586796,31.258768','120.596498,31.262707','120.614546,31.266658','120.628465,31.267177','120.640353,31.267662','120.656549,31.269906','120.668468,31.269543','120.674025,31.280080','120.676358,31.288555','120.678340,31.296533','120.679706,31.306657','120.678894,31.316815','120.677802,31.323757','120.673421,31.333304','120.683611,31.340454','120.693723,31.342496','120.711814,31.342385','120.726025,31.350551','120.739216,31.353401','120.753605,31.358245','120.766695,31.361685','120.777968,31.363135','120.788977,31.364479'] },
+  { id:'4', color:'#006FBA', len:42.03,
+    st:['龙道浜','张庄','姚祥','活力岛','孙武纪念园','平泷路西','苏锦','苏州火车站','北寺塔','察院场','乐桥','三元坊','南门','人民桥南','团结桥','宝带路','石湖东路','红庄','清树湾','花港','江陵西路','江兴西路','流虹路','笠泽路','顾家荡','苏州湾东','松陵大道','吴江人民广场','吴江汽车站','庞金路','同里'],
+    xy:['120.604912,31.403078','120.597671,31.397384','120.598320,31.390004','120.600162,31.374517','120.602785,31.361952','120.602699,31.343842','120.605197,31.336424','120.610463,31.330882','120.619714,31.320379','120.621309,31.311343','120.622529,31.305505','120.623637,31.298061','120.624441,31.292053','120.625640,31.284545','120.627181,31.276379','120.628465,31.267177','120.629556,31.252785','120.628762,31.236657','120.632626,31.220085','120.632947,31.203489','120.639829,31.177948','120.632325,31.169538','120.618897,31.162165','120.615950,31.154779','120.614757,31.145429','120.615572,31.136534','120.623955,31.131411','120.643479,31.133265','120.662959,31.137079','120.679467,31.137464','120.699928,31.137393'] },
+  { id:'5', color:'#E93CAC', len:44.1,
+    st:['太湖香山','花墩','津桥','胥口','茅蓬路东','许家桥','灵岩山','渎川桥','大治桥','西跨塘','石城','落星桥','索山桥西','双桥','劳动路','新市桥','南门','南园北路','竹辉桥','荷花荡','黄天荡','金厍桥','星波街','李公堤南','金湖','华莲','斜塘','苏州奥体中心','方洲公园','星塘街','龙墩','东沙湖','葑亭大道','阳澄湖南'],
+    xy:['120.452883,31.225612','120.465584,31.223807','120.47273,31.22929','120.482145,31.236367','120.492444,31.243799','120.498147,31.249801','120.503433,31.253352','120.51862,31.261463','120.535444,31.262371','120.546817,31.263092','120.553032,31.273115','120.559934,31.281107','120.572542,31.283130','120.589342,31.286105','120.597195,31.291601','120.610399,31.289912','120.624441,31.292053','120.634324,31.29329','120.646157,31.294192','120.657028,31.296571','120.663715,31.296763','120.678340,31.296533','120.685975,31.296268','120.695664,31.296107','120.708667,31.297983','120.724377,31.299228','120.734215,31.299313','120.744258,31.308427','120.744107,31.317383','120.744297,31.325644','120.74802,31.335533','120.763419,31.337824','120.766695,31.361685','120.782668,31.370246'] },
+  { id:'6', key:'6N', tag:'北段', color:'#21B8ED', len:33.089685,
+    st:['苏州新区火车站','保丰','富强','长泾','白洋湾公园','金鸡墩','虎丘','青山桥浜','江星桥南','苏锦','平河路','梅巷','拙政园苏博','悬桥巷','临顿路','望星桥苏大','徐家浜','惹云桥','秋塘浜','李公堤西','琼姬墩','南施公园南','苏州奥体中心','儿童医院总院','涵青桥','金家堰','北斜步','南斜步'],
+    xy:['120.525106,31.372573','120.535218,31.365996','120.544188,31.356616','120.554230,31.347691','120.561056,31.340629','120.567777,31.333250','120.579227,31.330074','120.587784,31.332367','120.596423,31.335842','120.605197,31.336424','120.614445,31.336854','120.630725,31.335448','120.626705,31.323322','120.629063,31.314020','120.630277,31.309532','120.635375,31.302441','120.652052,31.305786','120.662865,31.306060','120.671997,31.306099','120.679706,31.306657','120.725610,31.308593','120.733800,31.308546','120.744258,31.308427','120.756741,31.309123','120.760846,31.302599','120.759321,31.293827','120.759242,31.285960','120.761097,31.274490'] },
+  { id:'6', key:'6S', tag:'南段', color:'#21B8ED', len:2.110315,
+    st:['南斜步','金尚路','桑田岛'],
+    xy:['120.761097,31.274490','120.770544,31.270834','120.781237,31.272372'] },
+  { id:'7', color:'#9D85BD', len:35.2,
+    st:['常楼','登云','蠡塘河路','春申湖东路','华元路东','白荡北','白荡南','板泾','洋泾','积翠桥','中央公园','惹云桥','黄天荡','娄葑','群力','通园路南','林家潭','郭巷','尹山','金家桥南','枫津路','红庄','蠡墅','石湖莫舍','越溪','文溪路','天鹅荡路','苏州湾北','木里'],
+    xy:['120.652778,31.411000','120.646247,31.401028','120.644350,31.389734','120.644801,31.382412','120.645870,31.376047','120.647354,31.367312','120.651203,31.354829','120.656466,31.340722','120.657297,31.333706','120.660440,31.320448','120.661112,31.312819','120.662865,31.306060','120.663715,31.296763','120.665358,31.289321','120.666896,31.279030','120.668468,31.269543','120.674333,31.256819','120.673794,31.248922','120.666708,31.241299','120.645759,31.241396','120.637195,31.243206','120.628762,31.236657','120.621464,31.230146','120.603001,31.223926','120.596117,31.215656','120.596339,31.203609','120.600472,31.190958','120.595072,31.183751','120.577445,31.182368'] },
+  { id:'8', color:'#A09200', len:35.6,
+    st:['西津桥','新元','时家桥','白洋湾公园','虎北路','虎丘湿地公园','孙武纪念园','御窑','陆慕古巷','阳澄湖中路','夏圩','白荡北','五潨泾','古香圩','南泽庄','唐庄','古楼','苏州园区火车站','华池浜','时代广场','苏州当代美术馆','琼姬墩','斜塘','莲池桥','仁爱路','松涛街','裕新路','车坊'],
+    xy:['120.546170,31.313193','120.545785,31.325584','120.554886,31.335258','120.561056,31.340629','120.566008,31.348077','120.590042,31.361638','120.602785,31.361952','120.609475,31.362271','120.620957,31.362988','120.626930,31.366755','120.638300,31.364964','120.647354,31.367312','120.660536,31.372979','120.671006,31.372846','120.673811,31.349063','120.683611,31.340454','120.701831,31.345688','120.711814,31.342385','120.712536,31.330761','120.713181,31.322437','120.714065,31.316901','120.725610,31.308593','120.734215,31.299313','120.734270,31.286049','120.735910,31.275387','120.739939,31.263829','120.744198,31.256164','120.746891,31.247993'] },
+  { id:'11', color:'#F1C6A6', len:41.25,
+    st:['唯亭','草鞋山','阳澄湖东','正仪','莲湖公园','祖冲之公园','昆山文化艺术中心','共青','江浦','白马泾','玉山广场','绣衣','昆山城市广场','金浦大桥东','顺帆北路','鱼池泾','白河潭','兵希','夏驾河公园','盛庄','章基路南','夏桥','神童泾','菉葭','花桥博览中心','集善','花溪公园','花桥'],
+    xy:['120.788958,31.364585','120.799956,31.376162','120.843615,31.380507','120.860798,31.382336','120.881684,31.382403','120.894722,31.381239','120.904724,31.381338','120.918591,31.381264','120.928419,31.380492','120.942882,31.381136','120.957339,31.382397','120.971647,31.383026','120.982601,31.383308','120.995600,31.383628','121.007179,31.383944','121.017255,31.384045','121.028214,31.384062','121.039610,31.384168','121.047727,31.378773','121.049599,31.364711','121.049569,31.351314','121.048785,31.334920','121.040107,31.320055','121.046106,31.308714','121.063816,31.297469','121.079476,31.295553','121.091727,31.298698','121.104602,31.299439'] }
+];
+
+/* 同名不同写的换乘站，用于计算换乘线路 */
+const ALIAS = { '唯亭(花桥)':'唯亭', '唯亭(苏州新区火车站)':'唯亭' };
+/* 出站换乘 / 同名站补充（数据里不同名但可换乘） */
+const EXTRA_LINKS = { };
+
+/* =========================================================
+   2. 索引
+   ========================================================= */
+const norm = n => ALIAS[n] || n;
+/* 官方线路图上有、但还没开通的车站：行程卡保留展示并标注，不允许被选为上下车站 */
+const CLOSED = new Set(['白荡南'].map(norm));
+const closed = s => CLOSED.has(norm(s));
+const lineByKey = {};
+const stationLines = {};
+LINES.forEach((L,li) => {
+  L.li = li;
+  L.key = L.key || String(L.id);
+  lineByKey[L.key] = L;
+  L.st.forEach(n => {
+    const k = norm(n);
+    (stationLines[k] = stationLines[k] || new Set()).add(L.key);
+  });
+});
+const lineOrd = key => { const L = lineByKey[key]; return L ? Number(L.id) : 99; };
+function linesOf(name){ return Array.from(stationLines[norm(name)] || []).sort((a,b)=> lineOrd(a)-lineOrd(b)); }
+
+/* 对外显示用 L.id（6 号线南北段都是 6）；内部换乘/换段用唯一的 L.key（6N / 6S） */
+const displayLineId = idOrKey => {
+  const L = lineByKey[idOrKey] || LINES.find(l => String(l.id) === String(idOrKey));
+  return L ? String(L.id) : String(idOrKey);
+};
+
+/* 线路简称（药丸文字） */
+function lineShort(idOrKey){
+  return displayLineId(idOrKey) + '号线';
+}
+/* 方牌/药丸上的简写 */
+function lineAbbr(idOrKey){
+  return displayLineId(idOrKey);
+}
+/* 统一文字黑白：深底线路配白字，浅底线路配黑字（苏州 11 号线为浅杏色，配黑字） */
+const DARK_INK_LINES = new Set(['11']);
+function lineInk(idOrKey){ return DARK_INK_LINES.has(displayLineId(idOrKey)) ? '#111418' : '#FFFFFF'; }
+function lineOutline(id){ return false; }
+
+/* 换乘标识统一用方牌：数字线路写线路号，文字线路写线路名；超宽自动缩放 */
+function drawTransferPills(g, x, cy, ids, avail){
+  if(!ids || !ids.length) return x;
+  const label = idOrKey => lineAbbr(idOrKey);
+  const gap = 5, h = 22, r = 7;
+  const widths = (k) => ids.map(id => {
+    font(g, 700, Math.max(10, Math.round(14 * k)));
+    return Math.ceil(g.measureText(label(id)).width) + Math.round(14 * k);
+  });
+  const total = (ws) => ws.reduce((a,b)=>a+b,0) + gap*(ws.length-1);
+
+  let k = 1, ws = widths(k);
+  while(k > 0.7 && total(ws) > avail){ k -= 0.06; ws = widths(k); }
+  if(total(ws) > avail) return x;   // 实在放不下就不画
+
+  let bx = x;
+  ids.forEach((id, i2) => {
+    const w = ws[i2];
+    rr(g, bx, cy - h/2, w, h, r);
+    if(lineOutline(id)){
+      g.fillStyle = '#FFFFFF'; g.fill();
+      g.strokeStyle = lineColor(id); g.lineWidth = 1.6; g.stroke();
+      g.fillStyle = '#111418';
+    } else {
+      g.fillStyle = lineColor(id); g.fill();
+      g.fillStyle = lineInk(id);
+    }
+    font(g, 700, Math.max(10, Math.round(14 * k)));
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(label(id), bx + w/2, cy + 1);
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    bx += w + gap;
+  });
+  return bx;
+}
+
+/* 各线路平均旅行时速（km/h，含停站），采用用户提供的值，用于预计用时。
+   按内部线路键 L.key 取值：6 号线北段为 6N、南段为 6S。 */
+const AVG_KMH = {
+  '1':31.375, '2':33.474, '3':33.481, '4':38.07, '5':35.836,
+  '6N':34.034, '6S':28.8, '7':32.25, '8':38.4, '11':43.474
+};
+const avgKmh = L => AVG_KMH[L.key] || AVG_KMH[L.id] || 36;
+const XFER_MIN = 5;   // 每次实际换乘额外预留 5 分钟
+function lineColor(idOrKey){ const L = lineByKey[idOrKey] || LINES.find(l => String(l.id) === String(idOrKey)); return L ? L.color : '#888'; }
+function textOn(hex){
+  const c = hex.replace('#',''); const r=parseInt(c.substr(0,2),16),g=parseInt(c.substr(2,2),16),b=parseInt(c.substr(4,2),16);
+  return (0.299*r+0.587*g+0.114*b) > 158 ? '#111418' : '#FFFFFF';
+}
+
+/* =========================================================
+   3. 状态
+   ========================================================= */
+const state = {
+  li: 0,           // 线路索引
+  dir: 1,          // 1 / -1（环线的实际行进方向：1=外圈、-1=内圈）
+  loopMode: 'auto',// 环线方向：'auto' | 1 | -1
+  start: '乐桥', // 上车起点站
+  cur: '临顿路',
+  dest: '时代广场',
+  xf: [],          // 换乘段：[{ li: 线路索引, to: 下车站 }]，起点自动接上一段终点
+  pre: [],         // 上车前的段：[{ li: 线路索引, from: 上车站 }]，终点自动接下一段起点
+  keys: new Set(),
+  theme: 'dark',
+  ratio: '34',
+  note: ''
+};
+
+const $ = id => document.getElementById(id);
+
+/* ---------- 环线：外圈 = 数组顺序，内圈反之（当前苏州线网无环线，保留通用逻辑） ---------- */
+function loopSteps(ci, di, dir, n){
+  return ((di - ci) * dir + n) % n;
+}
+/* 自动模式取站数更少的一圈；同站数时走外圈 */
+function loopDirFor(ci, di, n){
+  const m = state.loopMode;
+  if(m === 1 || m === -1) return m;
+  const f = loopSteps(ci, di, 1, n);
+  const b = loopSteps(ci, di, -1, n);
+  return f <= b ? 1 : -1;
+}
+const loopName = d => d === 1 ? '外圈' : '内圈';
+/* 环线的默认目的地：沿当前方向往前 6 站 */
+function loopDefaultDest(L, cur){
+  const n = L.st.length, i = L.st.indexOf(cur);
+  const step = state.loopMode === -1 ? -6 : 6;
+  return L.st[(((i + step) % n) + n) % n];
+}
+
+/* ---------- 计算：当前站 → 目的地之间的站点 ---------- */
+function computeTrip(){
+  const L = LINES[state.li];
+  const st = L.st, n = st.length;
+  const ci = st.indexOf(state.cur);
+  const di = st.indexOf(state.dest);
+  if(ci < 0 || di < 0) return null;
+  const sameSpot = ci === di;   // 已在（第一段的）终点：本站换乘，不再乘车
+
+  // 前进方向的站点序列（含累计公里）
+  const segKm = lineSegments(L);
+  const segOf = (a,b) => Math.min(a,b);
+  const dir = sameSpot ? (state.dir || 1) : (L.loop ? loopDirFor(ci, di, n) : (di > ci ? 1 : -1));
+  state.dir = dir;
+
+  const path = [];
+  let acc = 0, prev = ci;
+  if(!sameSpot){
+    for(let k=0;k<n;k++){
+      const nxt = (prev + dir + n) % n;
+      acc += segKm[segOf(prev, nxt)];
+      path.push({ idx: nxt, name: st[nxt], km: acc });
+      prev = nxt;
+      if(nxt === di) break;
+    }
+  }
+
+  // 起点站 → 当前站 之间已走过的站
+  const si = st.indexOf(state.start);
+  const passedAll = [];
+  let passedKmAcc = 0;
+  let startReached = (si === ci);
+  let passedRev = false;          // 起点在当前方向的前方：已过站要从另一侧绕回来
+  if(si >= 0 && !startReached){
+    const walk = (pd, stopAtDest) => {
+      const out = []; let km = 0, pIdx = ci, hit = false;
+      for(let k = 0; k < n - 1; k++){
+        const pv = pIdx - pd;
+        if(!L.loop && (pv < 0 || pv > n-1)) break;
+        const real = ((pv % n) + n) % n;
+        if(stopAtDest && real === di) break;
+        km += segKm[Math.min(((pIdx % n) + n) % n, real)];
+        out.unshift(st[real]);
+        pIdx = real;
+        if(real === si){ hit = true; break; }
+      }
+      return { out, km, hit };
+    };
+    let r = walk(dir, true);
+    if(!r.hit && L.loop){
+      const f = loopSteps(si, ci, 1, n), b = loopSteps(si, ci, -1, n);
+      const pd = f <= b ? 1 : -1;                 // 起点→当前站最近的一圈
+      const r2 = walk(pd, false);
+      if(r2.hit){ r = r2; passedRev = (pd !== dir); }
+    }
+    passedAll.push(...r.out);
+    passedKmAcc = r.km;
+    startReached = r.hit;
+  }
+  const passed = (startReached && !passedRev) ? passedAll.slice(-4) : [];
+  const passedFar = startReached && (passedRev || passedAll.length > 4);
+  const passedCnt = passedAll.length;
+
+  const leg1Km = path.length ? path[path.length-1].km : 0;
+  const leg1Min = leg1Km ? Math.max(2, Math.round(leg1Km / avgKmh(L) * 60)) : 0;
+  const leg1Stops = path.filter(p => !closed(p.name)).length;
+  const mid = path.slice(0, -1).map(p => ({ name: p.name, km: p.km }));
+
+  // 换乘段：起点自动接上一段终点
+  const xfLegs = [];
+  let chainFrom = state.dest;
+  state.xf.forEach(x => {
+    const Lx = LINES[x.li];
+    const lp = legPath(Lx, chainFrom, x.to);
+    if(lp){
+      xfLegs.push(lp); chainFrom = lp.to;
+    }
+  });
+  // 上车前的段（链条最后一段的终点 = 上车起点站）
+  const preLegs = [];
+  for(let i = state.pre.length - 1; i >= 0; i--){
+    const x = state.pre[i];
+    const to = (i === state.pre.length - 1) ? state.start : state.pre[i+1].from;
+    const lp = legPath(LINES[x.li], x.from, to);
+    if(lp){
+      preLegs.unshift(lp);
+    }
+  }
+
+  const xfKm = xfLegs.reduce((a,l) => a + l.km, 0);
+  const xfMin = xfLegs.reduce((a,l) => a + l.min, 0);
+  const xfStops = xfLegs.reduce((a,l) => a + l.stops, 0);
+
+  return {
+    L, st, ci, di, dir,
+    passed, startReached, passedFar, passedCount: passedCnt,
+    passedVia: 0,
+    passedKm: startReached ? passedKmAcc : 0,
+    ahead: path.map(p => p.name),
+    mid,
+    segments: path.length,
+    leg1Km, leg1Min, leg1Stops, svc: 'all', svcName: null,
+    xfLegs, xfStops, preLegs,
+    segAll: leg1Stops + xfStops,
+    totalKm: leg1Km + xfKm,
+    totalMin: leg1Min + xfMin + xfLegs.length * XFER_MIN,
+    finalDest: xfLegs.length ? xfLegs[xfLegs.length-1].to : state.dest,
+    sameSpot,
+    nextStation: path.length
+      ? (path.find(p => !closed(p.name)) || path[path.length-1]).name
+      : null
+  };
+}
+
+/* 站点名在指定线路上的写法（换乘站名可能带括号差异） */
+function stationOn(L, name){
+  const k = sk(name);
+  return L.st.find(s => sk(s) === k) || null;
+}
+/* 单段行程：from → to（支持环线），返回站数 / 里程 / 用时 */
+function legPath(L, from, to){
+  const st = L.st, n = st.length;
+  const a = stationOn(L, from), b = stationOn(L, to);
+  if(!a || !b) return null;
+  const ai = st.indexOf(a), bi = st.indexOf(b);
+  if(ai === bi) return null;
+  const dir = L.loop ? loopDirFor(ai, bi, n) : (bi > ai ? 1 : -1);
+  const segKm = lineSegments(L);
+  let acc = 0, stops = 0, p = ai;
+  for(let k = 0; k < n; k++){
+    const nx = (p + dir + n) % n;
+    acc += segKm[Math.min(p, nx)];
+    p = nx;
+    if(!closed(p)) stops++;
+    if(nx === bi) break;
+  }
+  return { L, from: a, to: b, dir, stops, km: acc, min: Math.max(1, Math.round(acc / avgKmh(L) * 60)) };
+}
+
+/* 站间距（km）：由每条线路 LINES[].xy 的相邻站点坐标计算球面距离，再按官方公布的全长 LINES[].len 整线校准 */
+const sk = s => String(s).replace(/[（(][^）)]*[）)]/g,'').replace(/[\s·\-—]/g,'');
+const segCache = {};
+function lineSegments(L){
+  if(segCache[L.li] !== undefined) return segCache[L.li];
+  const n = L.st.length, cnt = L.loop ? n : n - 1, raw = [];
+  if(Array.isArray(L.xy) && L.xy.length === n){
+    for(let i=0;i<cnt;i++){
+      const a = L.xy[i].split(',').map(Number), b = L.xy[(i+1)%n].split(',').map(Number);
+      const dLat = (b[1] - a[1]) * Math.PI / 180, dLon = (b[0] - a[0]) * Math.PI / 180;
+      const h = Math.sin(dLat/2) ** 2
+              + Math.cos(a[1] * Math.PI / 180) * Math.cos(b[1] * Math.PI / 180) * Math.sin(dLon/2) ** 2;
+      raw.push(2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h))));
+    }
+  } else {
+    for(let i=0;i<cnt;i++) raw.push(1);
+  }
+  const straight = raw.reduce((a,b)=>a+b,0);
+  const k = straight > 0 ? (L.len || straight) / straight : 1;
+  segCache[L.li] = raw.map(d => d * k);
+  return segCache[L.li];
+}
+/* 用逐段校准里程回写线路全长，保证卡片上的总里程与站间数据一致 */
+LINES.forEach(L => {
+  const sum = lineSegments(L).reduce((a,b) => a + b, 0);
+  if(sum > 0) L.len = sum;
+});
+
+/* ---------- 自动挑选重点站 ---------- */
+/* 重点站白名单：只保留主要铁路门户，站名严格全等匹配 */
+const HUB = new Set([
+  '苏州火车站', '苏州园区火车站', '苏州新区火车站', '高铁苏州北站'
+]);
+function autoKeys(mid){
+  // 取重点站的规则：先按「换乘线路多 → 少」挑，条数相同时离当前站近的优先，尽量取满 3 个；
+  // 卡面上的排列顺序仍按「从前到后」。
+  // HUB 白名单站一律优先当重点站：严格全等匹配，不做关键词模糊匹配
+  const isHub = nm => HUB.has(nm);
+  const cand = mid.map((m, i) => ({ name: m.name, i, lc: linesOf(m.name).length, hub: isHub(m.name) }))
+                  .filter(s => !closed(s.name) && (s.lc >= 2 || s.hub));
+  return cand.slice()
+             .sort((a, b) => (b.hub - a.hub) || (b.lc - a.lc) || (a.i - b.i))
+             .slice(0, 3)
+             .sort((a, b) => a.i - b.i)
+             .map(s => s.name);
+}
+
+/* =========================================================
+   4. 控件渲染
+   ========================================================= */
+function lineLabel(L){
+  const base = L.id + '号线';
+  return L.tag ? `${base}（${L.tag}）` : base;
+}
+
+function renderControls(){
+  const L = LINES[state.li];
+  const accent = L.color;
+  document.documentElement.style.setProperty('--accent', accent);
+  document.documentElement.style.setProperty('--accent-ink', lineInk(L.id));
+
+  // 线路
+  const selLine = $('selLine');
+  selLine.innerHTML = LINES.map((l,i) =>
+    `<option value="${i}" ${i===state.li?'selected':''}>${lineLabel(l)}</option>`
+  ).join('');
+
+  // 方向：普通线路由「当前站 → 目的地」自动决定，不再需要手动选；只有环线保留走向选择
+  const selDir = $('selDir');
+  const n = L.st.length;
+  const fieldDir = $('fieldDir');
+  fieldDir.style.display = L.loop ? '' : 'none';
+  fieldDir.querySelector('label').textContent = L.loop ? '环线走向' : '行驶方向';
+  if(L.loop){
+    const nextOf = d => L.st[(L.st.indexOf(state.cur) + d + n) % n];
+    selDir.innerHTML =
+      `<option value="auto" ${state.loopMode==='auto'?'selected':''}>自动 · 走近的一圈</option>` +
+      `<option value="1" ${state.loopMode===1?'selected':''}>外圈 · 下一站 ${nextOf(1)}</option>` +
+      `<option value="-1" ${state.loopMode===-1?'selected':''}>内圈 · 下一站 ${nextOf(-1)}</option>`;
+  } else {
+    selDir.innerHTML =
+      `<option value="1" ${state.dir===1?'selected':''}>开往 ${L.st[n-1]}</option>` +
+      `<option value="-1" ${state.dir===-1?'selected':''}>开往 ${L.st[0]}</option>`;
+  }
+
+  // 起点站（上车）：全线车站全量列出，方向由「起点 → 当前站 → 目的地」自动推导
+  const selStart = $('selStart');
+  {
+    const ciS = L.st.indexOf(state.cur);
+    const dirS = computeTrip() ? state.dir : 1;
+    let cand = [];
+    if(L.loop){
+      for(let k = n - 1; k >= 0; k--) cand.push(L.st[(((ciS - dirS*k) % n) + n) % n]);
+    } else {
+      cand = dirS === 1 ? L.st.slice() : L.st.slice().reverse();
+    }
+    selStart.innerHTML = cand.filter(s => !closed(s)).map(s =>
+      `<option value="${s}" ${s===state.start?'selected':''}>${s}${s===state.cur?'（当前站）':''}</option>`
+    ).join('');
+  }
+
+  // 当前站（按行驶方向排序）
+  const dirForOrder = computeTrip() ? state.dir : 1;
+  const ordered = (dirForOrder === 1 ? L.st.map((s,i)=>i) : L.st.map((s,i)=>i).reverse())
+    .filter(i => !closed(L.st[i]));
+  const selCur = $('selCur');
+  selCur.innerHTML = ordered.map(i => {
+    const s = L.st[i];
+    const other = linesOf(s).filter(key => key !== L.key);
+    const mark = other.length ? ' · 换乘' : '';
+    return `<option value="${s}" ${s===state.cur?'selected':''}>${s}${mark}</option>`;
+  }).join('');
+
+  // 目的地
+  const trip = computeTrip();
+  const selDest = $('selDest');
+  const ciNow = L.st.indexOf(state.cur);
+  if(L.loop){
+    const opts = [{ s: state.cur, d: state.dir || 1, k: 0 }];
+    L.st.forEach((s, i) => {
+      if(i === ciNow || closed(s)) return;
+      const d = loopDirFor(ciNow, i, n);
+      opts.push({ s, d, k: loopSteps(ciNow, i, d, n) });
+    });
+    opts.sort((a,b) => (a.k - b.k) || (a.d - b.d));
+    selDest.innerHTML = opts.map(o =>
+      `<option value="${o.s}" ${o.s===state.dest?'selected':''}>${o.k ? `${o.s}（${o.k} 站 · ${loopName(o.d)}）` : `${o.s}（本站）`}</option>`
+    ).join('');
+  } else {
+    // 两个方向的车站全部列出：选反向站会自动改行驶方向，避免选完靠前站后就选不回后方站
+    const dirNow = state.dir || 1;
+    const opts = [{ s: state.cur, k: 0, back: false }];
+    L.st.forEach((s, i) => {
+      if(i === ciNow || closed(s)) return;
+      opts.push({ s, k: Math.abs(i - ciNow), back: (i - ciNow) * dirNow < 0 });
+    });
+    opts.sort((a,b) => a.k - b.k || (a.back?1:0) - (b.back?1:0));
+    selDest.innerHTML = opts.map(o =>
+      `<option value="${o.s}" ${o.s===state.dest?'selected':''}>${o.k ? `${o.s}（${o.k} 站${o.back?' · 反向':''}）` : `${o.s}（本站）`}</option>`
+    ).join('');
+  }
+
+  // 重点站 chips
+  const chips = $('chips');
+  const otherLines = nm => linesOf(nm).filter(key => key !== L.key);
+  const cands = trip ? trip.mid.filter(m => !closed(m.name) && otherLines(m.name).length >= 1) : [];
+  if(!cands.length){
+    chips.innerHTML = `<span class="hint" style="margin:0">这一段路上没有换乘站，卡片会自动聚焦下一站与终点。</span>`;
+  } else {
+    chips.innerHTML = cands.map(m => {
+      const ls = otherLines(m.name);
+      const on = state.keys.has(m.name);
+      const lb = ls.map(id => lineOutline(id)
+        ? `<i style="background:#fff;color:#111418;box-shadow:inset 0 0 0 1px ${lineColor(id)}">${lineAbbr(id)}</i>`
+        : `<i style="background:${lineColor(id)};color:${lineInk(id)}">${lineAbbr(id)}</i>`).join('');
+      return `<button class="chip ${on?'on':''}" data-st="${m.name}">${m.name}<span class="lb">${lb}</span></button>`;
+    }).join('');
+  }
+
+  // 上车前 / 换乘段
+  prunePre();
+  pruneXf();
+  renderPre();
+  renderXf(trip);
+
+  // 重置按钮态
+  document.querySelectorAll('#segTheme button').forEach(b => b.classList.toggle('on', b.dataset.v === state.theme));
+  document.querySelectorAll('#segRatio button').forEach(b => b.classList.toggle('on', b.dataset.v === state.ratio));
+
+  if($('inpNote').value !== state.note) $('inpNote').value = state.note;
+}
+
+/* 校验换乘链：某一段接不上就砍掉后面的段 */
+function pruneXf(){
+  let prev = state.dest;
+  for(let i = 0; i < state.xf.length; i++){
+    const L = LINES[state.xf[i].li];
+    const lp = legPath(L, prev, state.xf[i].to);
+    if(!lp){ state.xf.length = i; break; }
+    state.xf[i].to = lp.to;
+    prev = lp.to;
+  }
+}
+
+/* 换乘段默认下车站：从换乘站往前坐 3 站（到端头则往回 3 站） */
+function defaultToOn(L, from){
+  const fi = L.st.indexOf(from), n = L.st.length;
+  if(fi < 0) return L.st[0];
+  let ti = fi + 3 < n ? fi + 3 : Math.max(0, fi - 3);
+  if(ti === fi) ti = (fi + 1) % n;
+  while(closed(L.st[ti])){
+    ti = ti + 1 < n ? ti + 1 : Math.max(0, ti - 1);
+    if(fi === ti) break;
+  }
+  return L.st[ti];
+}
+
+/* 某个站在哪些线路上（可换乘的候选线路索引）；按内部线路键排除，6 号线南北段可互相换乘 */
+function xfCandidates(name, excludeKeys){
+  const out = [];
+  LINES.forEach((L, i) => {
+    if(excludeKeys.includes(L.key)) return;
+    if(stationOn(L, name)) out.push(i);
+  });
+  return out;
+}
+
+/* 上车前那几段：链条最后一段的终点必须等于上车起点站 */
+function prunePre(){
+  for(let i = state.pre.length - 1; i >= 0; i--){
+    const x = state.pre[i];
+    const to = (i === state.pre.length - 1) ? state.start : state.pre[i+1].from;
+    const L = LINES[x.li];
+    if(!stationOn(L, x.from) || !legPath(L, x.from, to)){ state.pre.splice(0, i + 1); return; }
+    legPath(L, x.from, to);
+  }
+}
+/* 上车前那一段的默认上车站：从换乘站往回 3 站 */
+function defaultFromOn(L, to){
+  const ti = L.st.indexOf(stationOn(L, to) || to), n = L.st.length;
+  if(ti < 0) return L.st[0];
+  let fi = ti - 3 >= 0 ? ti - 3 : Math.min(n - 1, ti + 3);
+  if(fi === ti) fi = (ti + 1) % n;
+  while(closed(L.st[fi])){
+    fi = fi - 1 >= 0 ? fi - 1 : Math.min(n - 1, fi + 1);
+    if(fi === ti) break;
+  }
+  return L.st[fi];
+}
+function renderPre(){
+  const wrap = $('preList');
+  let html = '';
+  state.pre.forEach((x, i) => {
+    const L = LINES[x.li];
+    const to = (i === state.pre.length - 1) ? state.start : state.pre[i+1].from;
+    const nameOf = l => l.tag ? lineShort(l.id) + '（' + l.tag + '）' : lineShort(l.id);
+    const lineOpts = LINES.map((l, j) => ({ l, j }))
+      .filter(o => stationOn(o.l, to))
+      .map(o => `<option value="${o.j}" ${o.j === x.li ? 'selected' : ''}>${nameOf(o.l)}</option>`)
+      .join('') || `<option value="${x.li}">${nameOf(L)}</option>`;
+    const fromOpts = L.st.filter(st => st !== to && !closed(st)).map(st =>
+      `<option value="${st}" ${st === x.from ? 'selected' : ''}>${st}</option>`
+    ).join('');
+    const c = L.color;
+    html += `<div class="xfrow">
+      <div class="xfhead"><span><b style="background:${lineOutline(L.id) ? '#fff' : c};color:${lineOutline(L.id) ? '#111418' : lineInk(L.id)};${lineOutline(L.id) ? 'box-shadow:inset 0 0 0 1px ' + c : ''}">${lineLabel(L)}</b> 换到 ${to}</span>
+      <button class="xdel" data-delpre="${i}">删除</button></div>
+      <div class="duo">
+        <div class="sel"><select data-pre="${i}" data-k="li">${lineOpts}</select></div>
+        <div class="sel"><select data-pre="${i}" data-k="from">${fromOpts}</select></div>
+      </div>
+    </div>`;
+  });
+  wrap.innerHTML = html;
+}
+
+/* 往目的地方向的下一站（跳过未开通站） */
+function nextStationOf(){
+  const L = LINES[state.li], st = L.st, n = st.length;
+  const a = stationOn(L, state.cur), b = stationOn(L, state.dest);
+  const ci = st.indexOf(a || state.cur);
+  if(ci < 0) return null;
+  let dir = state.dir || 1;
+  const di = b ? st.indexOf(b) : -1;
+  if(di >= 0 && di !== ci) dir = L.loop ? loopDirFor(ci, di, n) : (di > ci ? 1 : -1);
+  if(!L.loop && ((dir === 1 && ci >= n - 1) || (dir === -1 && ci <= 0))) return null;
+  let i = (ci + dir + n) % n, guard = 0;
+  while(guard++ < n && closed(st[i])) i = (i + dir + n) % n;
+  return st[i] || null;
+}
+/* 往回退一站：同一条线上按站序反着走（跳过未开通站），到端头就没有了 */
+function prevStationOf(){
+  const L = LINES[state.li], st = L.st, n = st.length;
+  const a = stationOn(L, state.cur), b = stationOn(L, state.dest);
+  const ci = st.indexOf(a || state.cur);
+  if(ci < 0) return null;
+  let dir = state.dir || 1;
+  const di = b ? st.indexOf(b) : -1;
+  if(di >= 0 && di !== ci) dir = L.loop ? loopDirFor(ci, di, n) : (di > ci ? 1 : -1);
+  if(!L.loop && ((dir === 1 && ci <= 0) || (dir === -1 && ci >= n - 1))) return null;
+  let i = (ci - dir + n) % n, guard = 0;
+  while(guard++ < n && closed(st[i])) i = (i - dir + n) % n;
+  return st[i] || null;
+}
+
+/* 步进前留一份快照，让「上一站」能把换乘升级也一起退回去 */
+function stepSnapshot(){
+  const s = {};
+  for(const k in state){
+    if(k === 'keys' || k === 'hist') continue;
+    s[k] = (k === 'xf' || k === 'pre') ? JSON.parse(JSON.stringify(state[k])) : state[k];
+  }
+  state.hist = state.hist || [];
+  state.hist.push(s);
+  if(state.hist.length > 80) state.hist.shift();
+}
+
+function syncStepBar(){
+  const nx = nextStationOf();
+  const pv = (state.hist && state.hist.length) ? true : !!prevStationOf();
+  const bN = $('btnNext'), bP = $('btnPrev'), nm = $('stepName');
+  if(bN){ bN.disabled = !nx; bN.title = nx ? `下一站 ${nx}` : '这个方向已经到终点站了'; }
+  if(bP){ bP.disabled = !pv; bP.title = pv ? '往回退一站' : '已经是这一段的第一站了'; }
+  if(nm) nm.textContent = state.cur;
+}
+
+/* 换乘段控件 */
+function renderXf(trip){
+  const wrap = $('xfList');
+  const labDest = $('labDest');
+  if(labDest) labDest.textContent = state.xf.length ? '先坐到（换乘站）' : '目的地';
+
+  let prev = state.dest;
+  let html = '';
+  state.xf.forEach((x, i) => {
+    const prevKey = i === 0 ? LINES[state.li].key : LINES[state.xf[i-1].li].key;
+    const cands = xfCandidates(prev, [String(prevKey)]);
+    const cur = LINES[x.li];
+    const lineOpts = cands.map(j => {
+      const t = LINES[j];
+      const nm = t.tag ? lineShort(t.id) + '（' + t.tag + '）' : lineShort(t.id);
+      return `<option value="${j}" ${j === x.li ? 'selected' : ''}>${nm}</option>`;
+    }).join('') || `<option value="${x.li}">${lineLabel(cur)}</option>`;
+    const from = stationOn(cur, prev);
+    const toOpts = cur.st.filter(st => st !== from && !closed(st)).map(st => {
+      const lp = legPath(cur, prev, st);
+      return `<option value="${st}" ${st === x.to ? 'selected' : ''}>${st}${lp ? `（${lp.stops} 站）` : ''}</option>`;
+    }).join('');
+    const c = cur.color;
+    html += `<div class="xfrow">
+      <div class="xfhead"><span>换乘 <b style="background:${lineOutline(cur.id) ? '#fff' : c};color:${lineOutline(cur.id) ? '#111418' : lineInk(cur.id)};${lineOutline(cur.id) ? 'box-shadow:inset 0 0 0 1px ' + c : ''}">${lineLabel(cur)}</b> · 从 ${prev} 上车</span>
+      <button class="xdel" data-del="${i}">删除</button></div>
+      <div class="duo">
+        <div class="sel"><select data-xf="${i}" data-k="li">${lineOpts}</select></div>
+        <div class="sel"><select data-xf="${i}" data-k="to">${toOpts}</select></div>
+      </div>
+    </div>`;
+    const lp = legPath(cur, prev, x.to);
+    prev = lp ? lp.to : prev;
+  });
+  wrap.innerHTML = html;
+
+  // 加段按钮：终点站没有别的线路时给提示
+  const finalTo = state.xf.length ? prev : state.dest;
+  const lastKey = state.xf.length ? LINES[state.xf[state.xf.length-1].li].key : LINES[state.li].key;
+  const nxt = xfCandidates(finalTo, [String(lastKey)]);
+  const btn = $('btnAddXf');
+  btn.disabled = !nxt.length;
+  btn.style.opacity = nxt.length ? 1 : .45;
+  btn.style.cursor = nxt.length ? 'pointer' : 'not-allowed';
+  $('xfHint').textContent = nxt.length
+    ? `可在 ${finalTo} 换乘：${nxt.map(j => lineLabel(LINES[j])).join(' / ')}`
+    : `${finalTo} 没有其他线路可换，终点站设为它就行。`;
+}
+
+/* 该方向的终点站；若当前站正好在端头（如两站线路），取另一端 */
+function endDest(L, dir){
+  const n = L.st.length;
+  const seq = dir === 1 ? L.st.slice().reverse() : L.st.slice();
+  const pick = seq.find(s => s !== state.cur && !closed(s));
+  return pick || seq.find(s => s !== state.cur) || L.st[n-1];
+}
+/* 选完当前站后，若目的地不在前方，自动取该方向终点 */
+/* 当前线已经到达（第一段的）终点、后面还接着别的线路时：
+   把这条线降级成「上车前的换乘段」，后面的第一条线升为当前线路，
+   卡片就从换乘站往下画，而不是停在「本站换乘」那种半截状态 */
+function promoteSameSpot(){
+  for(let guard = 0; guard < 8; guard++){
+    if(state.dest !== state.cur || !state.xf.length) return;
+    const nx = state.xf[0], NL = LINES[nx.li];
+    if(!NL) return;
+    const from = stationOn(NL, state.cur);
+    const to = stationOn(NL, nx.to);
+    if(!from || !to || from === to) return;
+    if(state.start !== state.cur) state.pre.push({ li: state.li, from: state.start });
+    state.xf = state.xf.slice(1);
+    state.li = nx.li;
+    state.cur = from;
+    state.start = from;
+    state.dest = to;
+  }
+}
+
+function ensureDest(){
+  const L = LINES[state.li];
+  const t = computeTrip();
+  if(!t){
+    // 目的地与当前站重合或不可达 → 取方向末端
+    state.dest = L.loop ? loopDefaultDest(L, state.cur) : endDest(L, state.dir || 1);
+  }
+}
+
+/* =========================================================
+   5. 绘制卡片
+   ========================================================= */
+const cv = document.createElement('canvas');
+const preview = $('preview');
+
+const THEMES = {
+  dark: {
+    bg1:'#0A0C12', bg2:'#141821',
+    text:'#F3F5F9', sub:'rgba(243,245,249,.56)', faint:'rgba(243,245,249,.32)',
+    rail:'rgba(255,255,255,.13)', hair:'rgba(255,255,255,.10)', card:'rgba(255,255,255,.05)'
+  },
+  light: {
+    bg1:'#F8F9FB', bg2:'#E6EAF0',
+    text:'#0E1218', sub:'rgba(14,18,24,.60)', faint:'rgba(14,18,24,.36)',
+    rail:'rgba(14,18,24,.12)', hair:'rgba(14,18,24,.10)', card:'rgba(255,255,255,.72)'
+  }
+};
+
+function rr(g,x,y,w,h,r){
+  g.beginPath();
+  g.moveTo(x+r,y);
+  g.arcTo(x+w,y,x+w,y+h,r);
+  g.arcTo(x+w,y+h,x,y+h,r);
+  g.arcTo(x,y+h,x,y,r);
+  g.arcTo(x,y,x+w,y,r);
+  g.closePath();
+}
+function setSpacing(g,v){ try{ g.letterSpacing = v + 'px'; }catch(e){} }
+function font(g, weight, size, family){ g.font = `${weight} ${size}px ${family||'"Noto Sans SC"'},"PingFang SC","Microsoft YaHei",sans-serif`; }
+function fitSize(g, text, maxW, size, weight, family, min){
+  let s = size;
+  while(s > (min||18)){
+    font(g, weight, s, family);
+    if(g.measureText(text).width <= maxW) break;
+    s -= 2;
+  }
+  return s;
+}
+
+function drawCard(g, W, H){
+  const t = THEMES[state.theme];
+  const L = LINES[state.li];
+  const trip = computeTrip();
+  if(!trip) return;
+  const accent = L.color;
+  const pad = 72;
+  const contentW = W - pad*2;
+
+  /* ---- 背景 ---- */
+  const bgg = g.createLinearGradient(0,0,W*0.4,H);
+  bgg.addColorStop(0, t.bg1); bgg.addColorStop(1, t.bg2);
+  g.fillStyle = bgg; g.fillRect(0,0,W,H);
+
+  // 光晕
+  const glow1 = g.createRadialGradient(W*0.88, H*0.08, 0, W*0.88, H*0.08, W*0.75);
+  const gA = state.theme === 'dark' ? '26' : '12';
+  glow1.addColorStop(0, accent + gA); glow1.addColorStop(1, accent + '00');
+  g.fillStyle = glow1; g.fillRect(0,0,W,H);
+  const glow2 = g.createRadialGradient(W*0.05, H*0.95, 0, W*0.05, H*0.95, W*0.6);
+  glow2.addColorStop(0, state.theme==='dark' ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.05)');
+  glow2.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = glow2; g.fillRect(0,0,W,H);
+
+  // 点阵
+  g.fillStyle = state.theme==='dark' ? 'rgba(255,255,255,.055)' : 'rgba(14,18,24,.055)';
+  for(let x = 38; x < W; x += 38){
+    for(let y = 38; y < H; y += 38){
+      g.beginPath(); g.arc(x,y,1.1,0,Math.PI*2); g.fill();
+    }
+  }
+
+  /* ---- 页头 ---- */
+  let y = pad + 22;
+  setSpacing(g, 1.5);
+  font(g, 700, 30); g.fillStyle = t.text; g.textAlign='left'; g.textBaseline='alphabetic';
+  g.fillText('苏州地铁', pad, y);
+  const wName = g.measureText('苏州地铁').width;
+  setSpacing(g, 3.4);
+  font(g, 500, 15); g.fillStyle = t.faint;
+  g.fillText('SUZHOU METRO', pad + wName + 16, y - 3);
+
+  const now = new Date();
+  const wd = '日一二三四五六'[now.getDay()];
+  const dateStr = `${now.getMonth()+1}月${now.getDate()}日 周${wd} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+  setSpacing(g, 0.6);
+  font(g, 500, 20); g.fillStyle = t.sub; g.textAlign='right';
+  g.fillText(dateStr, W - pad, y);
+  g.textAlign='left';
+
+  /* ---- 线路徽标 ---- */
+  y += 74;
+  const lbl = L.id + '号线';
+  const badgeR = 29;
+  g.beginPath(); g.arc(pad + badgeR, y - 9, badgeR, 0, Math.PI*2);
+  g.fillStyle = accent; g.fill();
+  setSpacing(g, 0);
+  font(g, 900, String(L.id).length > 1 ? 24 : 27); g.fillStyle = lineInk(L.id);
+  g.textAlign='center'; g.textBaseline='middle';
+  g.fillText(L.id, pad + badgeR, y - 8);
+  g.textAlign='left'; g.textBaseline='alphabetic';
+
+  setSpacing(g, 0.4);
+  font(g, 700, 26); g.fillStyle = t.text;
+  g.fillText(lbl, pad + badgeR*2 + 18, y);
+  const nameRight = pad + badgeR*2 + 18 + g.measureText(lbl).width;
+
+  const dirText = L.loop
+    ? `环线 · ${loopName(trip.dir)}`
+    : `开往 ${trip.dir === 1 ? L.st[L.st.length-1] : L.st[0]}`;
+  setSpacing(g, 0.4);
+  font(g, 400, 24); g.fillStyle = t.sub;
+  g.fillText('·', nameRight + 12, y);
+  g.fillText(dirText, nameRight + 34, y);
+
+  /* ---- 当前站 ---- */
+  y += 78;
+  setSpacing(g, 3);
+  font(g, 700, 20); g.fillStyle = accent;
+  g.fillText('当前站', pad, y);
+
+  y += 112;   // 「当前站」小标 → 大站名：留出与列表站名行距相当的呼吸
+  setSpacing(g, 1);
+  const nameSize = fitSize(g, state.cur, contentW - 20, 92, 900, '"Noto Sans SC",sans-serif', 46);
+  font(g, 900, nameSize, '"Noto Sans SC",sans-serif');
+  g.fillStyle = t.text;
+  g.fillText(state.cur, pad - 2, y);
+
+  y += 48;
+  setSpacing(g, 0.5);
+  font(g, 500, 26); g.fillStyle = t.sub;
+  const nextTxt = trip.sameSpot
+    ? (trip.xfLegs.length ? `本站换乘 ${lineShort(trip.xfLegs[0].L.id)}` : '已到目的地')
+    : (trip.segments === 1 && !trip.xfLegs.length)
+      ? `下一站就到 ${trip.finalDest}`
+      : `下一站 ${trip.nextStation}`;
+  g.fillText(nextTxt, pad, y);
+
+  if(state.note){
+    y += 44;
+    font(g, 400, 25, '"Noto Sans SC",sans-serif'); g.fillStyle = t.faint;
+    g.fillText('「' + state.note + '」', pad, y);
+  }
+
+  /* ---- 站位列表 ---- */
+  const railTop = y + 58;
+  const statsTop = H - 196;
+  const barY = H - 266;
+  const railBottom = barY - 64;
+
+  const railX = pad + 24;
+  const labelX = railX + 56;
+
+  // 换乘线路标识色的小点：未经过的中途换乘站用原色，已经过的用去饱和（灰）版本
+  const grayOf = hex => {
+    const n = parseInt(hex.slice(1), 16);
+    const r = (n >> 16) & 255, gg = (n >> 8) & 255, b = n & 255;
+    let l = Math.round((Math.max(r, gg, b) + Math.min(r, gg, b)) / 2);
+    // 去饱和后仍要能在当前底色上看见：深色主题抬下限、浅色主题压上限
+    l = state.theme === 'dark' ? Math.min(210, Math.max(96, l)) : Math.min(150, Math.max(70, l));
+    return `rgb(${l},${l},${l})`;
+  };
+  const dotHint = (x, cy, ids, dim) => {
+    ids.forEach((id, i) => {
+      const c = lineColor(id);
+      g.beginPath(); g.arc(x + i * 12 + 4, cy, 4, 0, Math.PI*2);
+      g.fillStyle = dim ? grayOf(c) : c;
+      g.fill();
+    });
+    return ids.length * 12 - 4;
+  };
+
+  // 「暂未开通」小牌：官方线路图上有、列车暂不停靠的车站
+  const closedBadge = (x, cy, color) => {
+    const label = '暂未开通';
+    setSpacing(g, 0.5);
+    font(g, 500, 14, '"Noto Sans SC",sans-serif');
+    g.save();
+    const tw = g.measureText(label).width, pw = tw + 20, ph = 25;
+    g.strokeStyle = color; g.lineWidth = 1.2;
+    rr(g, x, cy - ph/2, pw, ph, ph/2); g.stroke();
+    g.fillStyle = color; g.textAlign = 'center';
+    g.fillText(label, x + pw/2, cy + 5);
+    g.restore();
+    g.textAlign = 'left';
+    return pw;
+  };
+
+  /* ---- 上车前的段（从别的线路换过来）---- */
+  const preLegs = trip.preLegs || [];
+  const trailTop = railTop;
+
+  const atStation = (name, hide) => linesOf(name).filter(key => hide.indexOf(key) < 0);
+
+  // 组织条目
+  const H_PASS = 46, H_CUR = 108, H_AHEAD = 58, H_KEY = 78, H_DEST = 100, H_GAP = 50, H_XFER = 98, H_PRE = 92, H_FOLD = 56;
+  // 大站车：只列停靠站，被越行的连续几站并成一段「不停 N 站」
+  let midAhead = trip.mid;
+  if(trip.svc === 'exp'){
+    const out = []; let run = [];
+    trip.mid.forEach(m => {
+      if(m.skip){ run.push(m); return; }
+      if(run.length){ out.push({ __gap: run }); run = []; }
+      out.push(m);
+    });
+    if(run.length) out.push({ __gap: run });
+    midAhead = out;
+  }
+  const preStopsAll = preLegs.reduce((a, l) => a + l.stops, 0);
+  const preKmAll = preLegs.reduce((a, l) => a + l.km, 0);
+
+  const midItem = m => {
+    if(m.__gap){
+      return { t:'gap', name:'', h:H_GAP, count:m.__gap.length, xfer:0,
+               lbl:`不停 ${m.__gap.length} 站` };
+    }
+    const isKey = state.keys.has(m.name);
+    return { t: isKey ? 'key' : 'ahead', name: m.name, km: m.km, skip: !!m.skip,
+             h: isKey ? H_KEY : H_AHEAD };
+  };
+  const gapItem = list => ({
+    t: 'gap', name: '', h: H_GAP, count: list.length,
+    xfer: list.filter(m => linesOf(m.name).length >= 2).length
+  });
+  // 只折掉 1 站时没必要写「中间还有 1 站」，把这一站本身列出来（行高照旧，不挤占版面）
+  const segItems = list => (list.length === 1 && !list[0].__gap)
+    ? [{ t:'mini', name:list[0].name, km:list[0].km, h:H_GAP }]
+    : [gapItem(list)];
+  const directSvc = trip.svc === 'dir';
+  const expStops = midAhead.filter(m => !m.__gap);
+  const buildMid = keepN => {
+    // 直达车中途一站不停：整段并成一行的说明
+    if(directSvc && midAhead.length){
+      return [Object.assign(gapItem(midAhead), { lbl: `直达车 · 中途 ${midAhead.length} 站不停靠` })];
+    }
+    // 大站车：keepN 是「保留几个停靠站」；保留段内按「不停 N 站」压掉越行段，之后的整段折叠
+    if(trip.svc === 'exp'){
+      const lastKept = keepN > 0 ? expStops[keepN - 1] : null;
+      const lastIdx = lastKept ? midAhead.indexOf(lastKept) : -1;
+      const out = []; let run = 0;
+      const flush = () => {
+        // 「不停」段只是说明，行高压小一点，才装得下整条线的停靠站
+        if(run){ out.push({ t:'gap', name:'', h:40, count:run, xfer:0, lbl:`不停 ${run} 站` }); run = 0; }
+      };
+      for(let i = 0; i <= lastIdx; i++){
+        const m = midAhead[i];
+        if(m.__gap){ run += m.__gap.length; continue; }
+        flush();
+        out.push(midItem(m));
+      }
+      flush();
+      let rest = 0; const restList = [];
+      for(let i = lastIdx + 1; i < midAhead.length; i++){
+        const m = midAhead[i];
+        restList.push(m);
+        rest += m.__gap ? m.__gap.length : 1;
+      }
+      if(rest === 1 && restList.length === 1 && !restList[0].__gap) out.push(midItem(restList[0]));
+      else if(rest) out.push({ t:'gap', name:'', h:H_GAP, count:rest, xfer:0 });
+      return out;
+    }
+    const out = [];
+    const keyIdx = midAhead.findIndex(m => state.keys.has(m.name));
+    const canPin = keyIdx >= 0 && keyIdx >= keepN;
+    if(!canPin){
+      midAhead.slice(0, keepN).forEach(m => out.push(midItem(m)));
+      const skipped = midAhead.slice(keepN);
+      if(skipped.length) out.push(...segItems(skipped));
+      return out;
+    }
+    // 重点站落在被折叠的区间里：留一个位置给它，前后各用一段「中间还有 N 站」接上
+    const nearN = Math.max(0, keepN - 1);
+    midAhead.slice(0, nearN).forEach(m => out.push(midItem(m)));
+    const before = midAhead.slice(nearN, keyIdx);
+    if(before.length) out.push(...segItems(before));
+    out.push(midItem(midAhead[keyIdx]));
+    const after = midAhead.slice(keyIdx + 1);
+    if(after.length) out.push(...segItems(after));
+    return out;
+  };
+  // 重点车站优先：先铺出能放下的所有重点站（中间用「中间还有 N 站」接上），有余量再把省略段展开成普通站
+  const buildMidKeys = budget => {
+    const keyIdxs = [];
+    midAhead.forEach((m, i) => { if(!m.__gap && state.keys.has(m.name)) keyIdxs.push(i); });
+    if(!keyIdxs.length) return null;
+    for(let k = keyIdxs.length; k >= 1; k--){
+      const use = keyIdxs.slice(0, k);
+      const skeleton = [];
+      let cursor = 0;
+      use.forEach(ki => {
+        if(ki > cursor) skeleton.push({ from: cursor, to: ki });
+        skeleton.push({ at: ki });
+        cursor = ki + 1;
+      });
+      if(cursor < midAhead.length) skeleton.push({ from: cursor, to: midAhead.length });
+      let h = 0;
+      skeleton.forEach(s => {
+        h += s.at != null ? (state.keys.has(midAhead[s.at].name) ? H_KEY : H_AHEAD) : H_GAP;
+      });
+      if(h > budget) continue;
+      const out = [];
+      let expand = true;
+      for(const s of skeleton){
+        if(s.at != null){ out.push(midItem(midAhead[s.at])); continue; }
+        let i = s.from;
+        if(expand){
+          while(i < s.to && !midAhead[i].__gap && !state.keys.has(midAhead[i].name)
+                && h + H_AHEAD + ((s.to - i - 1) > 0 ? H_GAP : 0) <= budget){
+            out.push(midItem(midAhead[i])); h += H_AHEAD; i++;
+          }
+          if(i < s.to) expand = false;
+        }
+        if(i < s.to) out.push(...segItems(midAhead.slice(i, s.to)));
+      }
+      return out;
+    }
+    return null;
+  };
+  const hSum = arr => arr.reduce((a, m) => a + (m.h || 0), 0);
+
+  // 已过区段（上车前的段 / 已过站）可以按需折叠，未经过的区段尽量完整显示
+  const headItems = (foldPre, foldPass) => {
+    const out = [];
+    if(preLegs.length){
+      if(foldPre){
+        out.push({ t:'prefold', h:H_FOLD, count:preLegs.length, stops:preStopsAll, km:preKmAll,
+                   ids: preLegs.map(l => l.L.key), from: preLegs[0].from });
+      } else {
+        preLegs.forEach((lp, i) => out.push({
+          t:'pre', name:lp.from, L:lp.L, stops:lp.stops, km:lp.km, min:lp.min, svcName:lp.svcName,
+          tag: i === 0 ? '起点' : '上车', h:H_PRE
+        }));
+      }
+    }
+    if(trip.passedFar || (!trip.passed.length && trip.passedVia))
+      out.push({ t:'ptrail', h:H_GAP, count:trip.passedCount, from:state.start, via:trip.passedVia });
+    if(!foldPass){
+      trip.passed.forEach(nm => out.push({
+        t:'pass', name:nm, h:H_PASS, isStart: nm === state.start,
+        tag: preLegs.length ? '换乘' : '起点'
+      }));
+    } else if(!out.some(i => i.t === 'ptrail') && (trip.passed.length || trip.passedCount)){
+      out.push({ t:'ptrail', h:H_GAP, count:trip.passedCount, from:state.start });
+    }
+    out.push({ t:'cur', name:state.cur, h:H_CUR });
+    return out;
+  };
+
+  // 版式选择：先保证未经过区段（当前线中间站 + 后续换乘段）显示得最多，再尽量少折叠已过区段
+  let best = null;
+  for(const foldPre of [false, true]){
+    if(foldPre && !preLegs.length) continue;
+    for(const foldPass of [false, true]){
+      if(foldPass && !trip.passed.length && !trip.passedCount) continue;
+      // 换乘段三档：全展开 / 保留第一段（当前线路坐到的换乘站）其余并成一行 / 全部并成一行
+      for(const xfMode of ['full', 'keepFirst']){
+        if(xfMode !== 'full' && !trip.xfLegs.length) continue;
+        const head = headItems(foldPre, foldPass);
+        const fullXfH = trip.xfLegs.reduce((a, l, i) => a + ((i === 0 && trip.sameSpot) ? 74 : H_XFER), 0);
+        const firstXfH = trip.xfLegs.length ? (trip.sameSpot ? 74 : H_XFER) : 0;
+        const xfH = xfMode === 'fold' ? H_FOLD
+                  : xfMode === 'keepFirst' ? Math.min(firstXfH + H_FOLD, fullXfH) : fullXfH;
+        const remain = railBottom - trailTop - hSum(head) - H_DEST - xfH;
+        let mid = [];
+        const maxKeep = trip.svc === 'exp' ? expStops.length : midAhead.length;
+        for(let keepN = maxKeep; keepN >= 0; keepN--){
+          const cand = buildMid(keepN);
+          if(hSum(cand) <= remain){ mid = cand; break; }
+        }
+        // 重点站优先版：能多显示几个重点站就用它（不减少重点站数量时才替换）
+        if(trip.svc !== 'exp' && trip.svc !== 'dir' && midAhead.length){
+          const midKey = buildMidKeys(remain);
+          const nKey = arr => arr.filter(it => it.t === 'key').length;
+          if(midKey && nKey(midKey) > nKey(mid)) mid = midKey;
+        }
+        // 重点站前后两段都放不下：整段全部折叠，只留一行「中间还有 N 站」
+        if(!mid.length && midAhead.length && remain >= H_GAP) mid = segItems(midAhead);
+        const aheadH = hSum(mid) + (xfMode === 'fold' ? 0 : xfH);
+        const cost = (foldPre ? 1 : 0) + (foldPass ? 1 : 0)
+                   + (xfMode === 'fold' ? 3 : xfMode === 'keepFirst' ? 1 : 0);
+        // 先保证整版放得下（当前线中间站为空时，超界会全部压到换乘段上）
+        const totalCand = hSum(head) + aheadH + H_DEST;
+        const fits = totalCand <= railBottom - trailTop;
+        const sc = fits ? (1e7 + aheadH * 100 - cost) : (-totalCand * 100);
+        if(!best || sc > best.sc) best = { foldPre, foldPass, xfMode, head, mid, sc };
+      }
+    }
+  }
+  // 极限情况：哪一版都放不下标识 → 已过区段全折，标识必须留下
+  if(best && !best.mid.length && midAhead.length){
+    const foldPre = preLegs.length > 0, foldPass = true, xfMode = 'keepFirst';
+    best = { foldPre, foldPass, xfMode, head: headItems(foldPre, foldPass), mid: segItems(midAhead), sc: 0 };
+  }
+  const xfMode = best.xfMode;
+  const items = best.head.slice();
+  best.mid.forEach(it => items.push(it));
+
+  // 换乘段：每个换乘站一个节点（标出接下来要坐的线路），最后是终点
+  // keepFirst：第一段（当前线路坐到的换乘站）始终展开，剩下的并成一行——当前线路必须有它自己的目的地
+  {
+    const shown = xfMode === 'keepFirst' ? Math.min(1, trip.xfLegs.length) : trip.xfLegs.length;
+    trip.xfLegs.slice(0, shown).forEach((lp, i) => {
+      const dup = i === 0 && trip.sameSpot;
+      items.push({ t:'xfer', name:lp.from, L:lp.L, stops:lp.stops, km:lp.km, min:lp.min,
+                   svcName: lp.svcName || null,
+                   prevKey: i === 0 ? L.key : trip.xfLegs[i-1].L.key,
+                   noName: dup, kmFromCur: (i === 0 && !dup) ? trip.leg1Km : null,
+                   h: dup ? 74 : H_XFER });
+    });
+    const rest = trip.xfLegs.slice(shown);
+    if(rest.length){
+      items.push({ t:'xfold', h:H_FOLD, count:rest.length,
+                   stops: rest.reduce((a, l) => a + l.stops, 0),
+                   km: rest.reduce((a, l) => a + l.km, 0),
+                   ids: rest.map(l => l.L.key) });
+    }
+  }
+  if(trip.finalDest !== state.cur || trip.xfLegs.length)
+    items.push({ t:'dest', name:trip.finalDest, h:H_DEST });
+
+  const hOf = it => it.h;
+  const totalH = items.reduce((a,b)=>a+hOf(b),0);
+  const extra = Math.max(0, railBottom - trailTop - totalH);
+  const gap = Math.min(34, extra / (items.length + 1));   // 行少时把间距摊开，别留一大片空白
+  const residual = extra - gap * (items.length + 1);      // 摊开后剩下的居中，上下留边相等
+  let cy = trailTop + residual / 2 + gap;   // 行程短时整条线路在卡片里居中
+
+  // 计算每项中心
+  const ys = [];
+  items.forEach(it => { ys.push(cy + hOf(it)/2); cy += hOf(it) + gap; });
+
+  /* ---- 轨道线 ---- */
+  const curIdxInItems = items.findIndex(i => i.t === 'cur');
+  const firstOnRail = items.findIndex(i => ['pre','prefold','pass','ptrail','cur'].includes(i.t));
+  // 已走过（灰）
+  if(curIdxInItems > firstOnRail){
+    g.strokeStyle = t.rail; g.lineWidth = 5; g.lineCap='round';
+    g.beginPath(); g.moveTo(railX, ys[firstOnRail]); g.lineTo(railX, ys[curIdxInItems]); g.stroke();
+  }
+  // 前进：逐段上色，过了换乘站就换成下一条线的颜色
+  if(curIdxInItems >= 0 && curIdxInItems < items.length-1){
+    let col = accent;
+    g.lineWidth = 5; g.lineCap = 'round';
+    for(let i = curIdxInItems; i < items.length - 1; i++){
+      if(items[i].t === 'xfer') col = items[i].L.color;   // 站在换乘站，接下来这段就是新线路色
+      g.strokeStyle = col + 'D9';
+      g.beginPath(); g.moveTo(railX, ys[i]); g.lineTo(railX, ys[i+1]); g.stroke();
+    }
+  }
+
+  /* ---- 各站点 ---- */
+  items.forEach((it, i) => {
+    const yc = ys[i];
+    if(it.t === 'pass'){
+      g.beginPath(); g.arc(railX, yc, 5.5, 0, Math.PI*2);
+      g.fillStyle = t.rail; g.fill();
+      setSpacing(g, 0.3);
+      font(g, 400, 24); g.fillStyle = t.faint;
+      g.fillText(it.name, labelX, yc + 8);
+      const w = g.measureText(it.name).width;
+      let nx = labelX + w + 12;
+      if(closed(it.name)){
+        nx += closedBadge(nx, yc + 2, t.faint) + 10;
+        setSpacing(g, 0.3); font(g, 400, 24); g.fillStyle = t.faint;
+      }
+      const passOther = atStation(it.name, [L.key]);
+      if(passOther.length) nx += dotHint(nx, yc - 1, passOther, true) + 10;
+      if(it.isStart){
+        const tagTxt = it.tag || '起点';
+        setSpacing(g, 0.6);
+        font(g, 500, 15); g.fillStyle = accent + 'AA';
+        g.fillText(tagTxt, nx, yc + 8);
+      }
+    }
+    else if(it.t === 'cur'){
+      const cyc = yc;
+      // 光晕
+      const rg = g.createRadialGradient(railX, cyc, 0, railX, cyc, 46);
+      rg.addColorStop(0, accent + '66'); rg.addColorStop(1, accent + '00');
+      g.fillStyle = rg; g.beginPath(); g.arc(railX, cyc, 46, 0, Math.PI*2); g.fill();
+      // 环
+      g.beginPath(); g.arc(railX, cyc, 20, 0, Math.PI*2);
+      g.strokeStyle = accent; g.lineWidth = 3; g.stroke();
+      // 心
+      g.beginPath(); g.arc(railX, cyc, 11, 0, Math.PI*2); g.fillStyle = accent; g.fill();
+      g.beginPath(); g.arc(railX, cyc, 4, 0, Math.PI*2); g.fillStyle = state.theme==='dark' ? '#0B0D12' : '#FFFFFF'; g.fill();
+
+      setSpacing(g, 0.6);
+      font(g, 700, 40); g.fillStyle = t.text;
+      g.fillText(it.name, labelX, cyc + 12);
+
+      // 当前站可换乘的线路（同站其它线路，不含本线）
+      const otherIds = atStation(it.name, [L.key]);
+      if(otherIds.length){
+        const cx = labelX + g.measureText(it.name).width + 18;
+        drawTransferPills(g, cx, cyc - 4, otherIds, (W - pad) - cx);
+      }
+    }
+    else if(it.t === 'mini'){
+      g.beginPath(); g.arc(railX, yc, 6, 0, Math.PI*2);
+      g.fillStyle = state.theme === 'dark' ? '#0C0E14' : '#FFFFFF'; g.fill();
+      g.strokeStyle = accent + '99'; g.lineWidth = 2.5; g.stroke();
+      setSpacing(g, 0.4);
+      font(g, 500, 25); g.fillStyle = t.sub;
+      g.fillText(it.name, labelX, yc + 9);
+      {
+        // 单站折叠行也要标出可换乘的其它线路，否则这一站的换乘点看着像消失了
+        const nx = labelX + g.measureText(it.name).width + 14;
+        const mIds = atStation(it.name, [String(L.key)]);
+        if(mIds.length && nx + mIds.length * 12 + 4 <= W - pad - 150) dotHint(nx, yc + 2, mIds, false);
+      }
+      if(it.km != null){
+        font(g, 500, 18); g.fillStyle = t.faint; g.textAlign = 'right';
+        g.fillText('还有 ' + it.km.toFixed(1) + ' km', W - pad, yc + 7);
+        g.textAlign = 'left';
+      }
+    }
+    else if(it.t === 'ahead' || it.t === 'key'){
+      const key = it.t === 'key';
+      if(key){
+        g.beginPath(); g.arc(railX, yc, 20, 0, Math.PI*2);
+        g.fillStyle = accent + '26'; g.fill();
+        g.beginPath(); g.arc(railX, yc, 11, 0, Math.PI*2);
+        g.fillStyle = accent; g.fill();
+        g.beginPath(); g.arc(railX, yc, 4.2, 0, Math.PI*2);
+        g.fillStyle = state.theme==='dark' ? '#0B0D12' : '#FFFFFF'; g.fill();
+      } else {
+        g.beginPath(); g.arc(railX, yc, 6.5, 0, Math.PI*2);
+        g.fillStyle = state.theme === 'dark' ? '#0C0E14' : '#FFFFFF'; g.fill();
+        g.strokeStyle = accent + '99'; g.lineWidth = 2.5; g.stroke();
+      }
+
+      const ny = key ? yc + 10 : yc + 9;
+      setSpacing(g, 0.4);
+      font(g, key ? 700 : 500, key ? 30 : 26);
+      g.fillStyle = key ? t.text : t.sub;
+      g.fillText(it.name, labelX, ny);
+      const nameW = g.measureText(it.name).width;
+      let bx0 = labelX + nameW + 16;
+      if(it.skip){
+        setSpacing(g, 1.2);
+        font(g, 500, 14); g.fillStyle = t.faint;
+        g.fillText('不停', bx0, ny - 2);
+        bx0 += g.measureText('不停').width + 12;
+      }
+      if(closed(it.name)) bx0 += closedBadge(bx0, ny - 10, t.faint) + 12;
+
+      // 换乘线路：重点站用方牌，普通中途换乘站用标识色小点
+      {
+        const otherIds = atStation(it.name, [L.key]);
+        if(key){
+          drawTransferPills(g, bx0, yc + 2, otherIds, (W - pad - 150) - bx0);
+        } else if(otherIds.length && bx0 + otherIds.length * 12 + 4 <= W - pad - 150){
+          dotHint(bx0, yc - 1, otherIds, false);
+        }
+      }
+
+      // 右侧距离
+      if(it.km){
+        setSpacing(g, 0.4);
+        font(g, 500, 18); g.fillStyle = key ? t.sub : t.faint; g.textAlign='right';
+        g.fillText('还有 ' + it.km.toFixed(1) + ' km', W - pad, ny - 2);
+        g.textAlign='left';
+      }
+    }
+    else if(it.t === 'xfer'){
+      // 换乘站节点：用低饱和的钢蓝做「枢纽色」，与前后两条线的颜色都能拉开距离，也不抢戏
+      const fg = state.theme === 'dark' ? '#9DB3CE' : '#5A7290';
+      if(!it.noNode){
+        g.beginPath(); g.arc(railX, yc, 17, 0, Math.PI*2);
+        g.strokeStyle = fg; g.lineWidth = 3.5; g.stroke();
+        g.beginPath(); g.arc(railX, yc, 8, 0, Math.PI*2); g.fillStyle = fg; g.fill();
+      }
+
+      // 站名 + 「换乘」小标（起点就是本站时省略，避免与「当前站」重复）
+      const ny = it.noName ? yc - 26 : yc - 12;
+      if(!it.noName){
+        setSpacing(g, 0.4);
+        font(g, 700, 28); g.fillStyle = t.text;
+        g.fillText(it.name, labelX, ny);
+        const nw = g.measureText(it.name).width;
+        // 先画换乘站能换的其它线路方牌，再跟「换乘」小标
+        const xOther = atStation(it.name, [String(it.L.key), String(it.prevKey)]);
+        let nx2 = labelX + nw + 14;
+        if(xOther.length){
+          const after = drawTransferPills(g, nx2, ny - 10, xOther, (W - pad) - nx2 - 92);
+          if(after > nx2) nx2 = after + 9;
+        }
+        const tagTxt = it.tag || '换乘';
+        setSpacing(g, 1.4);
+        font(g, 500, 15); g.fillStyle = t.faint;
+        g.fillText(tagTxt, nx2, ny - 2);
+      }
+
+      // 右侧：从当前站到这一站的距离（与上方站名同列）
+      if(it.kmFromCur != null){
+        setSpacing(g, 0.4);
+        font(g, 500, 18); g.fillStyle = t.sub; g.textAlign = 'right';
+        g.fillText('还有 ' + it.kmFromCur.toFixed(1) + ' km', W - pad, ny - 2);
+        g.textAlign = 'left';
+      }
+
+      // 第二行：接下来坐哪条线、几站、多远
+      const mx = drawTransferPills(g, labelX, ny + 30, [it.L.key], (W - pad) - labelX);
+      setSpacing(g, 0.4);
+      font(g, 500, 19); g.fillStyle = t.sub;
+      g.fillText(`再坐 ${it.stops} 站 · ${it.km.toFixed(1)} km${it.svcName ? ' · ' + it.svcName : ''}`, mx + 8, ny + 36);
+    }
+    else if(it.t === 'pre'){
+      // 上车前的那几段：按「已过站」画——灰点 + 次级色站名 + 已坐站数
+      g.beginPath(); g.arc(railX, yc, 5.5, 0, Math.PI*2);
+      g.fillStyle = t.rail; g.fill();
+      const ny = yc - 6;
+      setSpacing(g, 0.4);
+      font(g, 700, 24); g.fillStyle = t.sub;
+      g.fillText(it.name, labelX, ny);
+      const nw = g.measureText(it.name).width;
+      // 这段的起点站若是换乘站，与「已过站」统一用零饱和灰点提示，再跟「起点/上车」小标
+      const preOther = atStation(it.name, [String(it.L.key)]);
+      let px0 = labelX + nw + 14;
+      if(preOther.length) px0 += dotHint(px0, ny - 8, preOther, true) + 12;
+      const preTag = it.tag || '上车';
+      setSpacing(g, 1.4);
+      font(g, 500, 15); g.fillStyle = it.tag === '起点' ? accent + 'AA' : t.faint;
+      g.fillText(preTag, px0, ny - 2);
+      const mx = drawTransferPills(g, labelX, ny + 30, [it.L.key], (W - pad) - labelX);
+      setSpacing(g, 0.4);
+      font(g, 500, 18); g.fillStyle = t.faint;
+      g.fillText(`已坐 ${it.stops} 站 · ${it.km.toFixed(1)} km${it.svcName ? ' · ' + it.svcName : ''}`, mx + 8, ny + 36);
+    }
+    else if(it.t === 'prefold' || it.t === 'xfold'){
+      const isPre = it.t === 'prefold';
+      if(isPre){
+        g.beginPath(); g.arc(railX, yc, 5.5, 0, Math.PI*2);
+        g.fillStyle = t.rail; g.fill();
+      } else {
+        g.beginPath(); g.arc(railX, yc, 8, 0, Math.PI*2);
+        g.strokeStyle = t.rail; g.lineWidth = 3; g.stroke();
+      }
+      const mx = drawTransferPills(g, labelX, yc, it.ids, (W - pad) - labelX - 260);
+      setSpacing(g, 0.4);
+      font(g, 500, 19); g.fillStyle = t.sub;
+      g.fillText(isPre
+        ? `起点 ${it.from} · 上车前 ${it.count} 段 · 已坐 ${it.stops} 站 · ${it.km.toFixed(1)} km`
+        : `换乘 ${it.count} 段 · 再坐 ${it.stops} 站 · ${it.km.toFixed(1)} km`, mx + 10, yc + 7);
+    }
+    else if(it.t === 'gap'){
+      g.save();
+      g.setLineDash([5,9]); g.strokeStyle = t.rail; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(railX, yc - 16); g.lineTo(railX, yc + 16); g.stroke();
+      g.restore();
+      setSpacing(g, 0.5);
+      font(g, 400, 22); g.fillStyle = t.faint;
+      g.fillText(it.lbl || (it.xfer ? `中间还有 ${it.count} 站 · ${it.xfer} 处换乘` : `中间还有 ${it.count} 站`), labelX - 4, yc + 7);
+    }
+    else if(it.t === 'ptrail'){
+      g.save();
+      g.setLineDash([5,9]); g.strokeStyle = t.rail; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(railX, yc - 16); g.lineTo(railX, yc + 16); g.stroke();
+      g.restore();
+      setSpacing(g, 0.5);
+      font(g, 400, 22); g.fillStyle = t.faint;
+      g.fillText(it.count === 0 && it.via
+        ? `起点 ${it.from} · 越行 ${it.via} 站`
+        : `起点 ${it.from} · 已过 ${it.count} 站${it.via ? ' · 越行 ' + it.via + ' 站' : ''}`, labelX - 4, yc + 7);
+    }
+    else if(it.t === 'dest'){
+      // 双环：用最后一段线路的颜色
+      const dAccent = trip.xfLegs.length ? trip.xfLegs[trip.xfLegs.length-1].L.color : accent;
+      g.beginPath(); g.arc(railX, yc, 22, 0, Math.PI*2);
+      g.strokeStyle = dAccent; g.lineWidth = 3.5; g.stroke();
+      g.beginPath(); g.arc(railX, yc, 12, 0, Math.PI*2);
+      g.fillStyle = dAccent; g.fill();
+
+      setSpacing(g, 1);
+      font(g, 900, 34); g.fillStyle = t.text;
+      g.fillText(it.name, labelX, yc + 6);
+      const dnW = g.measureText(it.name).width;
+
+      // 终点站若是换乘站，标出还能换哪些线路（不含最后一段坐的线路）
+      {
+        const finKey = trip.xfLegs.length ? trip.xfLegs[trip.xfLegs.length-1].L.key : L.key;
+        const dOther = atStation(it.name, [String(finKey)]);
+        if(dOther.length){
+          const bx0 = labelX + dnW + 16;
+          drawTransferPills(g, bx0, yc - 2, dOther, (W - pad) - bx0);
+        }
+      }
+
+      setSpacing(g, 0.4);
+      font(g, 500, 20); g.fillStyle = t.faint;
+      g.fillText(`目的地 · 还有 ${trip.segAll} 站 · ${trip.totalKm.toFixed(1)} km`, labelX, yc + 42);
+    }
+  });
+
+  /* ---- 线路进度条：按里程，各段用各自线路色（环线也是直线，不单独强调） ---- */
+  {
+    const startName = preLegs.length ? preLegs[0].from : (trip.startReached ? state.start : state.cur);
+    const preKm = preLegs.reduce((a, l) => a + l.km, 0);
+    const passKm = trip.startReached ? (trip.passedKm || 0) : 0;
+    const doneKm = preKm + passKm;
+    const totalKmJ = Math.max(0.1, doneKm + trip.totalKm);
+    const p = Math.min(1, Math.max(0, doneKm / totalKmJ));
+
+    // 两端站名（只留站名，不带「起点 / 目的地」前缀）
+    setSpacing(g, 0.4);
+    font(g, 500, 17); g.fillStyle = t.faint;
+    g.fillText(startName, pad, barY - 20);
+    g.textAlign='right'; g.fillStyle = t.sub;
+    g.fillText(trip.finalDest, W - pad, barY - 20);
+    g.textAlign='left';
+
+    // 段序列：上车前 → 本线已过 → 本线剩余 → 各换乘段
+    const segs = [];
+    preLegs.forEach(l => segs.push({ km: l.km, c: l.L.color }));
+    if(passKm > 0) segs.push({ km: passKm, c: accent });
+    segs.push({ km: Math.max(0.05, trip.leg1Km), c: accent });
+    trip.xfLegs.forEach(l => segs.push({ km: l.km, c: l.L.color }));
+
+    const fw = Math.max(6, contentW * p);
+    g.save();
+    rr(g, pad, barY, contentW, 6, 3); g.clip();
+    // 未走：各线路色的淡版
+    let bx = pad;
+    segs.forEach(sg => {
+      const w = contentW * sg.km / totalKmJ;
+      g.fillStyle = sg.c + '38';
+      g.fillRect(bx, barY, w + 0.6, 6);
+      bx += w;
+    });
+    // 已走：同段同色实色
+    bx = pad;
+    segs.forEach(sg => {
+      const w = contentW * sg.km / totalKmJ;
+      const x0 = Math.max(pad, bx), x1 = Math.min(pad + fw, bx + w);
+      if(x1 > x0){ g.fillStyle = sg.c; g.fillRect(x0, barY, x1 - x0, 6); }
+      bx += w;
+    });
+    g.restore();
+
+    const mx = Math.min(W - pad - 10, pad + fw);
+    g.beginPath(); g.arc(mx, barY + 3, 10, 0, Math.PI*2);
+    g.fillStyle = state.theme==='dark' ? '#0B0D12' : '#FFFFFF'; g.fill();
+    g.beginPath(); g.arc(mx, barY + 3, 7, 0, Math.PI*2);
+    g.fillStyle = accent; g.fill();
+  }
+
+  /* ---- 数据 ---- */
+  const stats = [
+    { label:'还要坐', num:String(trip.segAll), unit:'站' },
+    { label:'大约用时', num:String(trip.totalMin), unit:'分钟' },
+    { label:'大约距离', num:trip.totalKm.toFixed(1), unit:'公里' }
+  ];
+  const colW = contentW / 3;
+  stats.forEach((s, i) => {
+    const cx = pad + colW * i;
+    if(i > 0){
+      g.strokeStyle = t.hair; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(cx - 18, statsTop - 44); g.lineTo(cx - 18, statsTop + 22); g.stroke();
+    }
+    setSpacing(g, 0.6);
+    font(g, 400, 18); g.fillStyle = t.faint;
+    g.fillText(s.label, cx, statsTop - 22);
+
+    setSpacing(g, 0);
+    font(g, 900, 58); g.fillStyle = t.text;
+    g.fillText(s.num, cx - 2, statsTop + 34);
+    const nw = g.measureText(s.num).width;
+    setSpacing(g, 0.4);
+    font(g, 500, 20); g.fillStyle = t.sub;
+    g.fillText(s.unit, cx + nw + 8, statsTop + 32);
+  });
+
+  /* ---- 页脚 ---- */
+  const fy = H - 62;
+  g.strokeStyle = t.hair; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(pad, fy - 22); g.lineTo(W - pad, fy - 22); g.stroke();
+  setSpacing(g, 0.6);
+  font(g, 400, 17); g.fillStyle = t.faint;
+  g.fillText('苏州地铁 · 行程卡', pad, fy + 4);
+}
+
+function render(){
+  if(!computeTrip()) return;
+  const dims = state.ratio === '916' ? { W:1080, H:1920 } : { W:1080, H:1440 };
+  const scale = 1;
+  cv.width = dims.W * scale; cv.height = dims.H * scale;
+  const g = cv.getContext('2d');
+  g.setTransform(scale,0,0,scale,0,0);
+  drawCard(g, dims.W, dims.H);
+  preview.src = cv.toDataURL('image/png');
+}
+
+let rafId = null;
+function scheduleRender(){
+  clearTimeout(rafId);
+  rafId = setTimeout(render, 60);
+}
+
+function refresh(keepKeys){
+  promoteSameSpot();
+  // 状态自愈：任何异常组合都回到一条可渲染的行程
+  const L0 = LINES[state.li];
+  if(!L0.st.includes(state.cur) || closed(state.cur)){
+    const open = L0.st.filter(s => !closed(s));
+    state.cur = open[0] || L0.st[0];
+  }
+  if(!L0.st.includes(state.dest) || closed(state.dest)){
+    state.dest = L0.loop
+      ? loopDefaultDest(L0, state.cur)
+      : (state.dir === 1 ? L0.st[L0.st.length-1] : L0.st[0]);
+  }
+  ensureDest();
+  // 起点站必须落在「起点 → 当前站」这一段上，否则回落成当前站
+  const t0 = computeTrip();
+  if(!t0 || !t0.startReached || closed(state.start)) state.start = state.cur;
+  if(!keepKeys){
+    const trip = computeTrip();
+    state.keys = new Set(trip ? autoKeys(trip.mid) : []);
+  }
+  renderControls();
+  syncStepBar();
+  render();
+}
+
+/* =========================================================
+   6. 交互
+   ========================================================= */
+$('selLine').addEventListener('change', e => {
+  state.li = Number(e.target.value);
+  const L = LINES[state.li];
+  // 保持当前站可用，否则换到该线中部
+  if(!L.st.includes(state.cur)){
+    const k = Math.min(Math.floor(L.st.length*0.55), L.st.length-2);
+    state.cur = L.st[Math.max(0, k)];
+  }
+  state.loopMode = 'auto';
+  state.dir = 1;
+  state.dest = L.loop ? L.st[(L.st.indexOf(state.cur) + 6) % L.st.length] : endDest(L, 1);
+  state.start = state.cur;
+  refresh(false);
+});
+
+$('selStart').addEventListener('change', e => {
+  state.start = e.target.value;
+  const L = LINES[state.li];
+  if(L.loop){ refresh(true); return; }   // 环线：起点只影响已过站，不牵动方向（保持自动走近的一圈）
+  if(!L.loop){
+    // 起点落在当前站另一侧时，说明行进方向要跟着改，目的地回到该方向端头
+    const ci = L.st.indexOf(state.cur), si = L.st.indexOf(state.start), n = L.st.length;
+    if(si >= 0 && ci >= 0 && si !== ci){
+      const implied = si < ci ? 1 : -1;
+      const t = computeTrip();
+      if(!t || t.dir !== implied){
+        state.dir = implied;
+        state.dest = implied === 1 ? L.st[n-1] : L.st[0];
+      }
+    }
+  }
+  refresh(true);
+});
+
+$('selDir').addEventListener('change', e => {
+  const v = e.target.value;
+  const L = LINES[state.li];
+  if(L.loop){
+    state.loopMode = v === 'auto' ? 'auto' : Number(v);
+    if(state.loopMode === 'auto'){
+      const t = computeTrip();          // 自动模式下按最近一圈重算当前目的地
+      if(t) state.dir = t.dir;
+    } else if(state.dest === state.cur || !L.st.includes(state.dest)){
+      state.dest = L.st[(L.st.indexOf(state.cur) + state.loopMode * 3 + L.st.length) % L.st.length];
+    }
+    refresh(false);
+    return;
+  }
+  state.dir = v === 'auto' ? 1 : Number(v);
+  // 方向改变后，目的地按方向重置到端头
+  state.dest = state.dir === 1 ? L.st[L.st.length-1] : L.st[0];
+  refresh(false);
+});
+
+$('selCur').addEventListener('change', e => {
+  state.cur = e.target.value;
+  const trip = computeTrip();
+  if(!trip){
+    const L = LINES[state.li];
+    state.dest = L.loop ? loopDefaultDest(L, state.cur) : endDest(L, state.dir || 1);
+  } else if(state.dest !== state.cur && !trip.ahead.includes(state.dest)){
+    const L = LINES[state.li];
+    state.dest = L.loop ? loopDefaultDest(L, state.cur) : endDest(L, state.dir || 1);
+  }
+  refresh(false);
+});
+
+$('btnPrev').addEventListener('click', () => {
+  if(state.hist && state.hist.length){
+    const s = state.hist.pop();
+    for(const k in s) state[k] = s[k];
+    refresh(false);
+    return;
+  }
+  const pv = prevStationOf();
+  if(!pv){ toast('已经是这一段的第一站了'); return; }
+  state.cur = pv;
+  refresh(false);
+});
+
+$('btnNext').addEventListener('click', () => {
+  const nx = nextStationOf();
+  if(!nx){ toast('这个方向已经到终点站了'); return; }
+  stepSnapshot();
+  state.cur = nx;
+  const trip = computeTrip();
+  if(!trip){
+    const L = LINES[state.li];
+    state.dest = L.loop ? loopDefaultDest(L, state.cur) : endDest(L, state.dir || 1);
+  } else if(state.dest !== state.cur && !trip.ahead.includes(state.dest)){
+    const L = LINES[state.li];
+    state.dest = L.loop ? loopDefaultDest(L, state.cur) : endDest(L, state.dir || 1);
+  }
+  refresh(false);
+});
+
+$('selDest').addEventListener('change', e => {
+  state.dest = e.target.value;
+  refresh(false);
+});
+
+/* ---- 上车前的段 ---- */
+$('preList').addEventListener('change', e => {
+  const sel = e.target.closest('select');
+  if(!sel) return;
+  const i = Number(sel.dataset.pre), k = sel.dataset.k;
+  const x = state.pre[i];
+  if(!x) return;
+  if(k === 'li'){
+    const li = Number(sel.value), L = LINES[li];
+    const to = (i === state.pre.length - 1) ? state.start : state.pre[i+1].from;
+    x.li = li;
+    if(!stationOn(L, x.from) || stationOn(L, x.from) === stationOn(L, to)) x.from = defaultFromOn(L, to);
+  } else {
+    x.from = sel.value;
+  }
+  refresh(false);
+});
+
+$('preList').addEventListener('click', e => {
+  const del = e.target.closest('[data-delpre]');
+  if(!del) return;
+  state.pre.splice(Number(del.dataset.delpre), 1);
+  refresh(false);
+});
+
+$('btnAddPre').addEventListener('click', () => {
+  const chainStart = state.pre.length ? state.pre[0].from : state.start;
+  const cands = xfCandidates(chainStart, []);
+  if(!cands.length){ toast(chainStart + ' 没有可用的线路'); return; }
+  const other = cands.filter(j => LINES[j].key !== LINES[state.li].key);
+  const li = other.length ? other[0] : cands[0];
+  const L = LINES[li];
+  state.pre.unshift({ li, from: defaultFromOn(L, chainStart) });
+  refresh(false);
+});
+
+/* ---- 换乘段 ---- */
+$('xfList').addEventListener('change', e => {
+  const sel = e.target.closest('select');
+  if(!sel) return;
+  const i = Number(sel.dataset.xf), k = sel.dataset.k;
+  const x = state.xf[i];
+  if(!x) return;
+  if(k === 'li'){
+    const nextLi = Number(sel.value);
+    const prevTo = i === 0 ? state.dest : state.xf[i-1].to;
+    const L = LINES[nextLi];
+    const from = stationOn(L, prevTo);
+    if(!from) return;
+    x.li = nextLi;
+    x.to = defaultToOn(L, from);   // 默认往前 3 站，用户再改
+  } else {
+    x.to = sel.value;
+  }
+  refresh(false);
+});
+
+$('xfList').addEventListener('click', e => {
+  const del = e.target.closest('[data-del]');
+  if(!del) return;
+  state.xf.splice(Number(del.dataset.del), 1);
+  refresh(false);
+});
+
+$('btnAddXf').addEventListener('click', () => {
+  const prevTo = state.xf.length ? state.xf[state.xf.length-1].to : state.dest;
+  const lastKey = state.xf.length ? LINES[state.xf[state.xf.length-1].li].key : LINES[state.li].key;
+  const cands = xfCandidates(prevTo, [String(lastKey)]);
+  if(!cands.length){ toast(prevTo + ' 没有其他线路可换'); return; }
+  const li = cands[0];
+  const L = LINES[li];
+  const from = stationOn(L, prevTo);
+  state.xf.push({ li, to: defaultToOn(L, from) });
+  refresh(false);
+});
+
+$('chips').addEventListener('click', e => {
+  const btn = e.target.closest('.chip');
+  if(!btn) return;
+  const name = btn.dataset.st;
+  if(state.keys.has(name)) state.keys.delete(name); else state.keys.add(name);
+  btn.classList.toggle('on');
+  render();
+});
+
+$('segTheme').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return;
+  state.theme = b.dataset.v; refresh(true);
+});
+$('segRatio').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return;
+  state.ratio = b.dataset.v; refresh(true);
+});
+$('inpNote').addEventListener('input', e => {
+  state.note = e.target.value.trim();
+  scheduleRender();
+});
+
+/* ---- 导出 ---- */
+function toast(msg){
+  const el = $('toast');
+  el.textContent = msg; el.classList.add('on');
+  clearTimeout(el._t); el._t = setTimeout(()=> el.classList.remove('on'), 1800);
+}
+
+function exportCanvas(){
+  const dims = state.ratio === '916' ? { W:1080, H:1920 } : { W:1080, H:1440 };
+  const scale = 2;
+  const c = document.createElement('canvas');
+  c.width = dims.W * scale; c.height = dims.H * scale;
+  const g = c.getContext('2d');
+  g.setTransform(scale,0,0,scale,0,0);
+  drawCard(g, dims.W, dims.H);
+  return c;
+}
+
+$('btnDownload').addEventListener('click', () => {
+  const c = exportCanvas();
+  c.toBlob(blob => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `苏州地铁行程卡_${state.cur}到${state.dest}.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=> URL.revokeObjectURL(url), 4000);
+    toast('已生成 PNG，请查看下载');
+  }, 'image/png');
+});
+
+$('btnCopy').addEventListener('click', async () => {
+  try{
+    const c = exportCanvas();
+    const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    toast('已复制，可直接粘贴发送');
+  }catch(err){
+    toast('当前浏览器不支持复制，请用「下载图片」');
+  }
+});
+
+/* ---- 大图 ---- */
+const viewer = $('viewer'), vimg = $('vimg');
+preview.addEventListener('click', () => {
+  vimg.src = preview.src;
+  viewer.classList.add('on');
+});
+viewer.addEventListener('click', () => viewer.classList.remove('on'));
+
+/* ---- 示例 ---- */
+const DEMOS = [
+  ['1','临顿路','时代广场'],
+  ['1','木渎','钟南街'],
+  ['2','苏州火车站','桑田岛'],
+  ['3','东方之门','唯亭'],
+  ['4','苏州火车站','同里'],
+  ['5','太湖香山','阳澄湖南'],
+  ['6','拙政园苏博','苏州奥体中心'],
+  ['6','金尚路','桑田岛'],
+  ['7','中央公园','木里'],
+  ['8','时代广场','虎丘湿地公园'],
+  ['11','唯亭','花桥']
+];
+$('btnRandom').addEventListener('click', () => {
+  const d = DEMOS[Math.floor(Math.random()*DEMOS.length)];
+  // 找到线路索引
+  let idx = -1;
+  for(let i=0;i<LINES.length;i++){
+    if(LINES[i].id === d[0] && LINES[i].st.includes(d[1])){ idx = i; break; }
+  }
+  if(idx < 0) idx = 0;
+  state.li = idx;
+  state.start = d[1];
+  state.cur = d[1];
+  state.dest = d[2];
+  state.pre = [];
+  state.xf = [];          // 换示例时清掉上车前段与换乘段
+  const L = LINES[idx];
+  if(!L.loop){
+    state.dir = L.st.indexOf(d[2]) > L.st.indexOf(d[1]) ? 1 : -1;
+  }
+  refresh(false);
+  toast('已切换示例');
+});
+
+/* =========================================================
+   7. Dot 推送（Quote/0）
+   ========================================================= */
+const DOT_ORIGIN = 'https://dot.mindreset.tech';
+const DOT = { key:'', device:'', task:'loop' };
+try{
+  // 沿用同源页面旧版保存的 Dot 配置，首次保存后改存到 szmetro 前缀
+  DOT.key = localStorage.getItem('szmetro.dot.key') || localStorage.getItem('shmetro.dot.key') || '';
+  DOT.device = localStorage.getItem('szmetro.dot.device') || localStorage.getItem('shmetro.dot.device') || '';
+  DOT.task = localStorage.getItem('szmetro.dot.task') || localStorage.getItem('shmetro.dot.task') || 'loop';
+}catch(e){}
+if(DOT.task !== 'fixed') DOT.task = 'loop';
+let dotBusy = false;
+
+function saveDot(){
+  try{
+    localStorage.setItem('szmetro.dot.key', DOT.key);
+    localStorage.setItem('szmetro.dot.device', DOT.device);
+    localStorage.setItem('szmetro.dot.task', DOT.task);
+  }catch(e){}
+}
+function dotStatus(msg, kind){
+  const el = $('dotStatus');
+  if(!el) return;
+  el.textContent = msg;
+  el.classList.toggle('ok', kind === 'ok');
+  el.classList.toggle('err', kind === 'err');
+}
+const dotEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({
+  '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+}[c]));
+function dotErrText(err){
+  const m = String(err && err.message ? err.message : err);
+  if(/Failed to fetch|NetworkError|Load failed|Network request failed/i.test(m)) return '网络请求失败（请检查网络，或浏览器的跨域限制）';
+  return m;
+}
+async function dotApi(path, method, body){
+  const res = await fetch(DOT_ORIGIN + path, {
+    method: method || 'GET',
+    headers: Object.assign(
+      { Authorization: 'Bearer ' + DOT.key },
+      body ? { 'Content-Type': 'application/json' } : {}
+    ),
+    body: body ? JSON.stringify(body) : undefined
+  });
+  let text = '';
+  try{ text = await res.text(); }catch(e){}
+  let json = null;
+  try{ json = text ? JSON.parse(text) : null; }catch(e){}
+  if(!res.ok){
+    const msg = json && (json.message || json.error || json.msg);
+    throw new Error(msg ? String(msg) : 'HTTP ' + res.status);
+  }
+  return json;
+}
+
+/* 读取账号下的设备，优先选中 Quote/0 */
+async function dotLoadDevices(){
+  DOT.key = $('inpDotKey').value.trim();
+  if(!DOT.key){ dotStatus('请先填写 Dot API Key', 'err'); return; }
+  saveDot();
+  const btn = $('btnLoadDevices');
+  btn.disabled = true;
+  dotStatus('正在读取设备…');
+  try{
+    const list = await dotApi('/api/authV2/open/devices');
+    const devices = Array.isArray(list) ? list : [];
+    $('dotDeviceList').innerHTML = devices.map(d => {
+      const label = [d.alias, d.model, d.id].filter(Boolean).join(' · ');
+      return `<option value="${dotEsc(d.id)}" label="${dotEsc(label)}"></option>`;
+    }).join('');
+    if(!devices.length){
+      dotStatus('这个账号下还没有设备', 'err');
+      return;
+    }
+    let pick = devices.find(d => d.id === DOT.device);
+    if(!pick) pick = devices.find(d => /quote/i.test(String(d.model || d.series || ''))) || devices[0];
+    DOT.device = pick.id || '';
+    $('inpDotDevice').value = DOT.device;
+    saveDot();
+    const shown = pick.alias ? `${pick.alias}（${DOT.device}）` : DOT.device;
+    dotStatus(`已找到 ${devices.length} 台设备，当前：${shown}`, 'ok');
+  }catch(err){
+    dotStatus('读取设备失败：' + dotErrText(err), 'err');
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+/* 「下一站」：同站换乘时顺着换乘后的第一段取 */
+function dotNextStation(trip){
+  if(trip.nextStation) return trip.nextStation;
+  if(trip.sameSpot && trip.xfLegs.length){
+    const lp = trip.xfLegs[0], st = lp.L.st;
+    const a = st.indexOf(lp.from), b = st.indexOf(lp.to);
+    if(a >= 0 && b >= 0 && a !== b){
+      const d = lp.L.loop ? loopDirFor(a, b, st.length) : (b > a ? 1 : -1);
+      return st[(a + d + st.length) % st.length];
+    }
+  }
+  return '';
+}
+
+/* Quote/0（296×152 墨水屏）行程卡：当前站 / 下一站 / 距目的地 */
+function dotPayload(link){
+  const trip = computeTrip();
+  if(!trip) return null;
+  const L = LINES[state.li];
+  const data = {
+    line: lineShort(L.id),
+    current: state.cur,
+    next: dotNextStation(trip) || '—',
+    distance: trip.totalKm.toFixed(1),
+    destination: trip.finalDest
+  };
+  const payload = {
+    taskType: DOT.task,
+    refreshNow: true,
+    data,
+    windowData: {
+      default: [{
+        type: 'div',
+        props: {
+          tw: 'flex flex-col w-full h-full justify-between bg-white text-black px-[12px] py-[9px]',
+          children: [
+            {
+              type: 'div',
+              props: {
+                tw: 'flex flex-row items-center justify-between gap-[8px]',
+                children: [
+                  {
+                    type: 'span',
+                    props: {
+                      tw: 'text-12-chillduansans font-bold',
+                      style: { lineHeight: '16px' },
+                      children: '苏州地铁 · {{get inputData "line" default="—"}}'
+                    }
+                  },
+                  {
+                    type: 'span',
+                    props: {
+                      tw: 'text-12-chillduansans',
+                      style: { lineHeight: '16px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+                      children: '到 {{get inputData "destination" default="—"}}'
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              type: 'div',
+              props: {
+                tw: 'flex flex-col min-w-0',
+                children: [
+                  {
+                    type: 'span',
+                    props: {
+                      tw: 'text-12-chillduansans',
+                      style: { lineHeight: '16px' },
+                      children: '当前站'
+                    }
+                  },
+                  {
+                    type: 'span',
+                    props: {
+                      tw: 'text-24-chillduansans font-bold',
+                      style: { lineHeight: '30px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+                      children: '{{get inputData "current" default="—"}}'
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              type: 'div',
+              props: {
+                tw: 'flex flex-row items-end justify-between gap-[8px]',
+                children: [
+                  {
+                    type: 'div',
+                    props: {
+                      tw: 'flex flex-col min-w-0 flex-1',
+                      children: [
+                        {
+                          type: 'span',
+                          props: {
+                            tw: 'text-12-chillduansans',
+                            style: { lineHeight: '16px' },
+                            children: '下一站'
+                          }
+                        },
+                        {
+                          type: 'span',
+                          props: {
+                            tw: 'text-18-chillduansans font-bold',
+                            style: { lineHeight: '22px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+                            children: '{{get inputData "next" default="—"}}'
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    type: 'div',
+                    props: {
+                      tw: 'flex flex-col items-end shrink-0',
+                      children: [
+                        {
+                          type: 'span',
+                          props: {
+                            tw: 'text-12-chillduansans',
+                            style: { lineHeight: '16px' },
+                            children: '距目的地'
+                          }
+                        },
+                        {
+                          type: 'div',
+                          props: {
+                            tw: 'flex flex-row items-baseline gap-[2px]',
+                            children: [
+                              {
+                                type: 'span',
+                                props: {
+                                  tw: 'text-24-chillduansans font-bold',
+                                  style: { lineHeight: '28px' },
+                                  children: '{{get inputData "distance" default="—"}}'
+                                }
+                              },
+                              {
+                                type: 'span',
+                                props: {
+                                  tw: 'text-12-chillduansans',
+                                  style: { lineHeight: '16px' },
+                                  children: 'km'
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }]
+    },
+    layoutFull: { tw: 'p-0 bg-white', style: { padding: 0 } },
+    border: 0
+  };
+  if(link) payload.link = link;
+  return payload;
+}
+
+/* 生成当前行程卡的完整大图（1080×1440 / 1080×1920），并上传到 Dot 云存储；
+   返回可在手机上直接打开的 CDN 链接，用作 Canvas 的「碰一碰跳转链接」 */
+function dotCardImageBase64(){
+  const dims = state.ratio === '916' ? { W:1080, H:1920 } : { W:1080, H:1440 };
+  const c = document.createElement('canvas');
+  c.width = dims.W; c.height = dims.H;
+  const g = c.getContext('2d');
+  if(!g) throw new Error('浏览器不支持 Canvas');
+  g.setTransform(1,0,0,1,0,0);
+  drawCard(g, dims.W, dims.H);
+  const decodedBytes = b64 => {
+    const pad = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0;
+    return Math.floor(b64.length * 3 / 4) - pad;
+  };
+  let url = c.toDataURL('image/png');
+  let b64 = url.slice(url.indexOf(',') + 1);
+  if(!b64) throw new Error('生成行程卡图片失败');
+  if(decodedBytes(b64) > 3 * 1024 * 1024){
+    url = c.toDataURL('image/jpeg', 0.92);
+    b64 = url.slice(url.indexOf(',') + 1);
+    if(!b64) throw new Error('生成行程卡图片失败');
+    if(decodedBytes(b64) > 3 * 1024 * 1024) throw new Error('行程卡图片超过 3 MB，无法上传');
+  }
+  return b64;
+}
+
+async function dotUploadFullCard(){
+  const image = dotCardImageBase64();
+  const r = await dotApi('/api/authV2/open/studio/content/images/upload', 'POST', { image });
+  if(!r || !r.key) throw new Error('图片上传接口未返回文件地址');
+  return 'https://os-cdn.mindreset.tech/' + String(r.key).replace(/^\/+/, '');
+}
+
+async function dotPush(){
+  if(dotBusy) return false;
+  DOT.key = ($('inpDotKey').value || DOT.key).trim();
+  DOT.device = ($('inpDotDevice').value || DOT.device).trim();
+  if(!DOT.key){
+    dotStatus('请先在 Quote/0 设置里填写 Dot API Key', 'err');
+    toast('请先在 Quote/0 设置里填写 Dot API Key');
+    return false;
+  }
+  if(!DOT.device){
+    dotStatus('请先在 Quote/0 设置里读取并选择设备', 'err');
+    toast('请先在 Quote/0 设置里选择设备');
+    return false;
+  }
+  if(!computeTrip()) return false;
+  dotBusy = true;
+  dotStatus('正在生成并上传行程卡大图…');
+  try{
+    const link = await dotUploadFullCard();
+    const payload = dotPayload(link);
+    if(!payload) throw new Error('当前行程无法生成行程卡');
+    dotStatus('正在推送当前行程到 Quote/0…');
+    const r = await dotApi('/api/authV2/open/device/' + encodeURIComponent(DOT.device) + '/canvas', 'POST', payload);
+    saveDot();
+    const extra = r && r.message ? '（' + r.message + '）' : '';
+    dotStatus(`已推送：当前站 ${payload.data.current} · 下一站 ${payload.data.next} · 距目的地 ${payload.data.distance} km；手机碰一下 Quote/0 可查看完整大图${extra}`, 'ok');
+    toast('已推送到 Quote/0，碰一碰可看大图');
+    return true;
+  }catch(err){
+    const m = dotErrText(err);
+    dotStatus('推送失败：' + m, 'err');
+    toast('推送失败：' + m);
+    return false;
+  }finally{
+    dotBusy = false;
+  }
+}
+
+/* Quote/0 配置的本地保存与界面初始化 */
+$('inpDotKey').value = DOT.key;
+$('inpDotDevice').value = DOT.device;
+$('inpDotKey').addEventListener('input', e => {
+  DOT.key = e.target.value.trim();
+  saveDot();
+});
+$('inpDotDevice').addEventListener('input', e => {
+  DOT.device = e.target.value.trim();
+  saveDot();
+});
+$('btnLoadDevices').addEventListener('click', dotLoadDevices);
+$('btnPushDot').addEventListener('click', () => dotPush());
+$('segDotTask').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if(!b) return;
+  DOT.task = b.dataset.v === 'fixed' ? 'fixed' : 'loop';
+  document.querySelectorAll('#segDotTask button').forEach(x => x.classList.toggle('on', x === b));
+  saveDot();
+});
+document.querySelectorAll('#segDotTask button').forEach(b => b.classList.toggle('on', b.dataset.v === DOT.task));
+if(DOT.key && DOT.device) dotStatus('已载入本机保存的 Dot 配置：点击「推送到 Quote/0」即可推送，手机碰一下设备可看完整大图。', 'ok');
+
+/* =========================================================
+   8. 启动
+   ========================================================= */
+async function boot(){
+  try{
+    if(document.fonts && document.fonts.load){
+      await Promise.all([
+        document.fonts.load('900 92px "Noto Sans SC"'),
+        document.fonts.load('700 32px "Noto Sans SC"'),
+        document.fonts.load('400 24px "Noto Sans SC"'),
+        document.fonts.load('900 58px "Noto Sans SC"')
+      ]);
+    }
+  }catch(e){}
+  refresh(false);
+}
+boot();
+</script>
+</body>
+</html>
