@@ -248,7 +248,7 @@ select option{background:#15181F;color:#EDEFF4}
           <label>换乘（可选）</label>
           <div id="xfList"></div>
           <button id="btnAddXf">+ 加一段换乘</button>
-          <div class="hint" id="xfHint">在换乘站接另一条线，可加多段；距离与用时按各段累加。</div>
+          <div class="hint" id="xfHint">在换乘站接另一条线，可加多段；距离与各段用时累加，每次换乘另加 5 分钟。</div>
         </div>
       </div>
 
@@ -442,6 +442,7 @@ const avgKmh = (L, kind) => {
   if(L.id === '16' && kind && kind !== 'all') return AVG16[kind] || AVG16.all;
   return AVG_KMH[L.id] || 34;
 };
+const XFER_MIN = 5;   // 每次实际换乘额外预留 5 分钟
 function lineColor(id){ const L = LINES.find(l=>l.id===id); return L? L.color : '#888'; }
 function textOn(hex){
   const c = hex.replace('#',''); const r=parseInt(c.substr(0,2),16),g=parseInt(c.substr(2,2),16),b=parseInt(c.substr(4,2),16);
@@ -660,7 +661,7 @@ function computeTrip(){
     xfLegs, xfStops, preLegs,
     segAll: leg1Stops + xfStops,
     totalKm: leg1Km + xfKm,
-    totalMin: leg1Min + xfMin,
+    totalMin: leg1Min + xfMin + xfLegs.length * XFER_MIN,
     finalDest: xfLegs.length ? xfLegs[xfLegs.length-1].to : state.dest,
     sameSpot,
     nextStation: path.length
