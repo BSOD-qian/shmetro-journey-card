@@ -442,6 +442,12 @@ const AVG_KMH = {
 };
 const avgKmh = L => AVG_KMH[L.key] || AVG_KMH[L.id] || 36;
 const XFER_MIN = 5;   // 每次实际换乘额外预留 5 分钟
+/* 唯亭站 3 号线与 11 号线贯通运营，两线之间的换乘不另加 5 分钟 */
+function isThroughTransfer(prevLine, nextLine, stationName){
+  const a = String(prevLine.id), b = String(nextLine.id);
+  return norm(stationName) === '唯亭'
+      && ((a === '3' && b === '11') || (a === '11' && b === '3'));
+}
 function lineColor(idOrKey){ const L = lineByKey[idOrKey] || LINES.find(l => String(l.id) === String(idOrKey)); return L ? L.color : '#888'; }
 function textOn(hex){
   const c = hex.replace('#',''); const r=parseInt(c.substr(0,2),16),g=parseInt(c.substr(2,2),16),b=parseInt(c.substr(4,2),16);
@@ -558,12 +564,15 @@ function computeTrip(){
 
   // 换乘段：起点自动接上一段终点
   const xfLegs = [];
+  const xfTransferMins = [];
   let chainFrom = state.dest;
+  let prevLine = L;
   state.xf.forEach(x => {
     const Lx = LINES[x.li];
     const lp = legPath(Lx, chainFrom, x.to);
     if(lp){
-      xfLegs.push(lp); chainFrom = lp.to;
+      xfTransferMins.push(isThroughTransfer(prevLine, lp.L, lp.from) ? 0 : XFER_MIN);
+      xfLegs.push(lp); chainFrom = lp.to; prevLine = lp.L;
     }
   });
   // 上车前的段（链条最后一段的终点 = 上车起点站）
@@ -580,6 +589,7 @@ function computeTrip(){
   const xfKm = xfLegs.reduce((a,l) => a + l.km, 0);
   const xfMin = xfLegs.reduce((a,l) => a + l.min, 0);
   const xfStops = xfLegs.reduce((a,l) => a + l.stops, 0);
+  const xfTransferMin = xfTransferMins.reduce((a,b) => a + b, 0);
 
   return {
     L, st, ci, di, dir,
@@ -593,7 +603,8 @@ function computeTrip(){
     xfLegs, xfStops, preLegs,
     segAll: leg1Stops + xfStops,
     totalKm: leg1Km + xfKm,
-    totalMin: leg1Min + xfMin + xfLegs.length * XFER_MIN,
+    totalMin: leg1Min + xfMin + xfTransferMin,
+    xfTransferMin,
     finalDest: xfLegs.length ? xfLegs[xfLegs.length-1].to : state.dest,
     sameSpot,
     nextStation: path.length
